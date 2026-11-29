@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fresh-Mac bootstrap: Homebrew, GitHub login, dotfiles, then omp config.
+# Fresh-Mac bootstrap: Homebrew, GitHub login, dotfiles, then APP-config (omp config and app data).
 # Safe to rerun: each step skips what already exists.
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Asaki14/dotfiles/main/bootstrap.sh)"
 set -euo pipefail
@@ -32,7 +32,7 @@ mkdir -p "$HOME/.omp"
 cd "$HOME/.omp"
 if [ ! -d .git ]; then
   git init -q -b main
-  git remote add origin https://github.com/Asaki14/omp-config.git
+  git remote add origin https://github.com/Asaki14/APP-config.git
   git fetch -q origin
   git checkout -q -f -B main --track origin/main
 else
@@ -41,4 +41,6 @@ fi
 memory="$HOME/.omp/agent/extensions/memory-editor"
 [ -d "$memory/.git" ] || git clone https://github.com/Asaki14/agent-memory-files.git "$memory"
 
-echo "Done. Install Tern (it ships omp), restart the terminal, then run: omp"
+bash "$HOME/.omp/apps/restore.sh"
+
+echo "Done. Install Tern (it ships omp), then follow ~/.omp/apps/MANIFEST.md section 2."

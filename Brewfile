@@ -31,9 +31,3 @@ cask "karabiner-elements" # karabiner
 cask "linearmouse"     # linearmouse
 cask "tinycast"        # tinycast
 cask "lap"             # photos
-cask "iina"            # apps
-cask "logseq"          # apps
-cask "miaoyan"         # apps
-cask "netnewswire"     # apps
-cask "squirrel-app"    # apps
-cask "zotero"          # apps
