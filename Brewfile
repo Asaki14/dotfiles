@@ -24,6 +24,9 @@ brew "yt-dlp"          # mpd fish
 brew "rmpc"            # rmpc
 brew "cava"            # rmpc
 brew "beets"           # beets
+brew "chafa"           # nvim
+brew "node"            # omacosy
+brew "mole"            # fish
 cask "karabiner-elements" # karabiner
 cask "linearmouse"     # linearmouse
 cask "tinycast"        # tinycast
