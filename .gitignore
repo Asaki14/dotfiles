@@ -5,6 +5,7 @@
 !/.gitignore
 !/AGENTS.md
 !/Brewfile
+!/bootstrap.sh
 !/LICENSE
 !/README.md
 !/README.zh-CN.md
