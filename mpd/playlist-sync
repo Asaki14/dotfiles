@@ -16,7 +16,8 @@
 YouTube、SoundCloud 各搜 5 条，取第一条时长 > 60 秒（跳过 30 秒试听片段）且身份相符的结果：去掉
 (Official Audio)、MV、- Topic 这类标注后标题里有完全一致的歌名，且歌手出现在上传者或标题里；
 都不相符就记为 no matching result、不落文件，避免同歌手的别的歌顶替。YouTube 遇到 bot 校验带 Chrome cookie 重试。
-下载成功后从 LRCLIB 取时长相差 ≤ 8 秒的滚动歌词，仅在没有同名 .lrc 时写入。
+下载成功后取滚动歌词，仅在没有同名 .lrc 时写入：先 LRCLIB（时长相差 ≤ 8 秒），查不到再用网易云
+（歌名完全一致、歌手相符、时长相差 ≤ 8 秒，取时长最接近的一条，去掉词曲署名行）。
 之后让 MPD 刷新曲库（连不上就跳过）。下载失败只记入汇总，不影响歌单同步。
 
 环境变量（默认即真实路径，测试时改指临时目录）：
@@ -282,6 +283,31 @@ def fetch_lyrics(artist, title, dur):
     return None
 
 
+def netease(endpoint, **params):
+    url = f"https://music.163.com/api/{endpoint}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://music.163.com"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.load(resp)
+
+
+def fetch_netease_lyrics(artist, title, dur):
+    def norm(s):
+        return re.sub(r"\s+", "", s).casefold()
+
+    found = netease("search/get/web", s=f"{artist} {title}", type=1, offset=0, limit=10, total="true")
+    songs = (found.get("result") or {}).get("songs") or []
+    hits = [s for s in songs
+            if norm(s["name"]) == norm(title)
+            and any(norm(a["name"]) in norm(artist) for a in s["artists"])
+            and abs(s["duration"] / 1000 - dur) <= 8]
+    for song in sorted(hits, key=lambda s: abs(s["duration"] / 1000 - dur)):
+        text = (netease("song/lyric", id=song["id"], lv=1, tv=-1).get("lrc") or {}).get("lyric") or ""
+        lines = [l for l in text.splitlines() if not re.match(r"^\[[^\]]*\]\s*(作词|作曲|编曲|制作人|词|曲)\s*[:：]", l)]
+        if any(re.match(r"^\[\d+:\d+", l) and l.split("]", 1)[1].strip() for l in lines):
+            return "\n".join(lines)
+    return None
+
+
 def mpd_update():
     try:
         if MPD_HOST.startswith(("/", "~")):
@@ -341,16 +367,24 @@ def fill_missing():
         if lrc.exists():
             continue
         try:
-            text = fetch_lyrics(artist, title, duration(dest))
+            dur = duration(dest)
         except (OSError, ValueError) as e:
             print(f"  歌词获取出错：{e}")
             continue
-        if text:
-            lrc.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
-            lyrics.append(entry)
-            print(f"  歌词 → {lrc}")
+        text = None
+        for source, fetch in (("LRCLIB", fetch_lyrics), ("网易云", fetch_netease_lyrics)):
+            try:
+                text = fetch(artist, title, dur)
+            except (OSError, ValueError) as e:
+                print(f"  {source} 歌词获取出错：{e}")
+                continue
+            if text:
+                lrc.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+                lyrics.append(entry)
+                print(f"  歌词（{source}）→ {lrc}")
+                break
         else:
-            print("  LRCLIB 无时长相符的滚动歌词")
+            print("  LRCLIB、网易云均无时长相符的滚动歌词")
     mpd_update()
     print(f"\n汇总：下载 {len(downloaded)} / 新增歌词 {len(lyrics)} / 失败 {len(failed)}")
     for entry, reason in failed:
