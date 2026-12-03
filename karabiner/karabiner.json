@@ -29,20 +29,15 @@
                         ]
                     },
                     {
-                        "description": "Right Command -> switch input source when tapped alone; normal Command when held",
+                        "description": "Tap left Shift to switch between Squirrel and ABC",
                         "manipulators": [
                             {
                                 "from": {
-                                    "key_code": "right_command",
-                                    "modifiers": {
-                                        "optional": [
-                                            "any"
-                                        ]
-                                    }
+                                    "key_code": "left_shift"
                                 },
                                 "to": [
                                     {
-                                        "key_code": "right_command"
+                                        "key_code": "left_shift"
                                     }
                                 ],
                                 "to_if_alone": [
