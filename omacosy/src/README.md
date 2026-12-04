@@ -151,6 +151,12 @@ macOS treats each rebuilt helper as a new app, and you grant its
 permissions again after an update. omacosy works either way, and
 `install.sh` ends with a warning while no certificate signs.
 
+Without an Apple ID, `install.sh` offers a self-signed certificate
+instead: answer `y` and it creates "omacosy local signing" in your login
+keychain and signs every helper with it, so updates keep your
+permissions the same way. If macOS asks whether `codesign` may use the
+key, choose **Always Allow**.
+
 To add a certificate (free, needs an Apple ID):
 
 1. Install Xcode from the App Store and open it once.

@@ -522,6 +522,46 @@ elif [ -n "$ANY_ID" ]; then
 else
   SIGN_WARN="no Apple Development certificate signs omacosy on this Mac."
 fi
+# No Apple Development identity signs: fall back to a self-signed
+# "omacosy local signing" identity in the login keychain. Its signature
+# stays the same across rebuilds like an Apple one, so updates keep their
+# grants. Offered once, interactively; a later install just finds it.
+LOCAL_CN="omacosy local signing"
+local_id() {
+  security find-identity -p codesigning 2>/dev/null \
+    | awk -v cn="\"$LOCAL_CN\"" 'index($0, cn) && !x {print $2; x=1}' || true
+}
+make_local_id() { # self-signed code-signing certificate + key, usable by codesign
+  local d rc=0
+  d="$(mktemp -d)"
+  printf '%s\n' '[req]' 'distinguished_name=dn' 'x509_extensions=ext' 'prompt=no' \
+    '[dn]' "CN=$LOCAL_CN" \
+    '[ext]' 'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' \
+    'extendedKeyUsage=critical,codeSigning' > "$d/req.cnf"
+  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$d/req.cnf" \
+      -keyout "$d/key.pem" -out "$d/cert.pem" 2>/dev/null \
+    && /usr/bin/openssl pkcs12 -export -inkey "$d/key.pem" -in "$d/cert.pem" \
+      -out "$d/id.p12" -passout pass:omacosy \
+    && security import "$d/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" \
+      -P omacosy -T /usr/bin/codesign >/dev/null \
+    || rc=$?
+  rm -rf "$d"
+  return $rc
+}
+if [ -z "$SIGN_ID" ]; then
+  LOCAL_ID="$(local_id)"
+  if [ -z "$LOCAL_ID" ] && [ -t 0 ] && [ -t 1 ]; then
+    ans=""
+    read -r -p "==> Create a self-signed \"$LOCAL_CN\" certificate in your login keychain, so updates keep omacosy's permissions? [y/N] " ans || true
+    case "$ans" in
+      [yY]*) if make_local_id; then LOCAL_ID="$(local_id)"; else log "  could not create the certificate"; fi ;;
+    esac
+  fi
+  if [ -n "$LOCAL_ID" ] && try_sign "$LOCAL_ID"; then
+    SIGN_ID="$LOCAL_ID"
+    SIGN_WARN=""
+  fi
+fi
 sign() { # <path> <identifier> [codesign options]
   [ -n "$SIGN_ID" ] || return 0
   local path=$1 id=$2
