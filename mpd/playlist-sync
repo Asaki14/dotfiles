@@ -294,15 +294,24 @@ def fetch_netease_lyrics(artist, title, dur):
     def norm(s):
         return re.sub(r"\s+", "", s).casefold()
 
+    def rank(name):
+        """0 = 歌名完全一致，1 = 仅多一个 (Live) 后缀，None = 不是同一首。"""
+        if norm(name) == norm(title):
+            return 0
+        return 1 if re.fullmatch(re.escape(norm(title)) + r"[(（]live[)）]", norm(name)) else None
+
     found = netease("search/get/web", s=f"{artist} {title}", type=1, offset=0, limit=10, total="true")
     songs = (found.get("result") or {}).get("songs") or []
-    hits = [s for s in songs
-            if norm(s["name"]) == norm(title)
-            and any(norm(a["name"]) in norm(artist) for a in s["artists"])
-            and abs(s["duration"] / 1000 - dur) <= 8]
-    for song in sorted(hits, key=lambda s: abs(s["duration"] / 1000 - dur)):
+    hits = [(rank(s["name"]), abs(s["duration"] / 1000 - dur), s) for s in songs
+            if any(norm(a["name"]) in norm(artist) for a in s["artists"])]
+    for _, _, song in sorted((h for h in hits if h[0] is not None and h[1] <= 8), key=lambda h: h[:2]):
         text = (netease("song/lyric", id=song["id"], lv=1, tv=-1).get("lrc") or {}).get("lyric") or ""
-        lines = [l for l in text.splitlines() if not re.match(r"^\[[^\]]*\]\s*(作词|作曲|编曲|制作人|词|曲)\s*[:：]", l)]
+        lines = text.splitlines()
+        # 开头连续的「作词：…」「编曲：…」类署名行不是歌词
+        head = 0
+        while head < len(lines) and re.match(r"^\[[^\]]*\]\s*(?:[^\s:：]{1,20}\s*[:：].*)?$", lines[head]):
+            head += 1
+        lines = lines[head:]
         if any(re.match(r"^\[\d+:\d+", l) and l.split("]", 1)[1].strip() for l in lines):
             return "\n".join(lines)
     return None
