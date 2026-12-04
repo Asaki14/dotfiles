@@ -16,6 +16,8 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   The focus border is removed on purpose: no `helper/borders.swift`, `config/borders.conf` or
   `com.omacosy.borders` agent, and OmniWM's `[borders] enabled = false`. Drop upstream changes
   to the border instead of restoring it.
+  Raycast is not installed either: Tinycast is the launcher, so keep `cask "raycast"` out of
+  `Brewfile` when upstream changes it.
 
 - `helper/bar.swift` is compiled as a **single main file** (`install.sh:581-583`); a second
   source file is not possible, so fork additions live in the fenced
