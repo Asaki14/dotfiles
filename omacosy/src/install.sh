@@ -626,17 +626,9 @@ cat > "$FFM_APP/Contents/Info.plist" <<PLIST
 PLIST
 ln -sfn "$FFM_BIN" "$HOME/.local/bin/omacosy-ffm"
 
-# focused-window border ring (replaces JankyBorders; SkyLight for the
-# window-server event notifications; the optional Accessibility grant only
-# lets it hear a close at once — see the README permissions table)
-if [ ! -x "$HOME/.local/bin/omacosy-borders" ] || [ "$REPO_DIR/helper/borders.swift" -nt "$HOME/.local/bin/omacosy-borders" ]; then
-  log "Building omacosy-borders (grant Accessibility when prompted)"
-  swiftc -O -F /System/Library/PrivateFrameworks -framework SkyLight -o "$HOME/.local/bin/omacosy-borders" "$REPO_DIR/helper/borders.swift"
-fi
 # stable code identity so TCC grants survive rebuilds (skipped when no
 # signing identity works — then re-grant after each rebuild)
 sign "$HOME/.local/bin/omacosy-helper" com.omacosy.helper
-sign "$HOME/.local/bin/omacosy-borders" com.omacosy.borders
 sign "$HOME/.local/bin/omacosy-overview" com.omacosy.overview
 # the BUNDLES are signed; the identifier is what grants key on
 sign "$BAR_APP" com.omacosy.bar
@@ -649,35 +641,15 @@ clear_if_changed omacosy-ffm com.omacosy.ffm
 # would be overwritten and every rebuild would invalidate the
 # Accessibility grant again)
 
-# (the optional Accessibility grant is asked by omacosy-borders itself, once,
-# at daemon startup — see helper/borders.swift. Calling it from here put the
-# prompt on the terminal, so the grant landed on the terminal's entry.)
-
 # hover-ignore list (launchd agents can't read ~/Documents — copied)
 mkdir -p "$HOME/.config/omacosy"
 cp "$REPO_DIR/config/ffm-ignore" "$HOME/.config/omacosy/ffm-ignore"
-cp "$REPO_DIR/config/borders.conf" "$HOME/.config/omacosy/borders.conf"
 # app choices, RESOLVED (apps.local.conf already applied), for the same
 # reason: the bar's activity pill launches $TERMINAL and cannot read the
 # repo from a launchd agent when the clone is TCC-protected
 printf 'TERMINAL="%s"\nBROWSER="%s"\nEMAIL="%s"\nMESSENGER="%s"\nNOTES="%s"\nMESSAGES="%s"\nELEMENT="%s"\n' \
   "$TERMINAL" "$BROWSER" "$EMAIL" "$MESSENGER" "$NOTES" "$MESSAGES" "$ELEMENT" \
   > "$HOME/.config/omacosy/apps.conf"
-
-cat > "$HOME/Library/LaunchAgents/com.omacosy.borders.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.omacosy.borders</string>
-  <key>ProgramArguments</key><array><string>$HOME/.local/bin/omacosy-borders</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict>
-</plist>
-PLIST
-launchctl unload "$HOME/Library/LaunchAgents/com.omacosy.borders.plist" 2>/dev/null || true
-launchctl load "$HOME/Library/LaunchAgents/com.omacosy.borders.plist"
 
 cat > "$HOME/Library/LaunchAgents/com.omacosy.ffm.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

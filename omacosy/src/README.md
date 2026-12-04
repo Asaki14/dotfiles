@@ -5,7 +5,7 @@ for macOS: tiling window management with a real Super key and
 Hyprland's dwindle layout, a status bar built for it (bar, popups,
 sliders and screen dimming in one process), focus follows mouse,
 trackpad workspace swipes, a Mission-Control-style workspace overview
-with live previews, focused-window border rings, and one theme switch
+with live previews, and one theme switch
 that covers everything down to the wallpaper. All of it installs from
 this one repo.
 
@@ -86,7 +86,7 @@ grant hide themselves rather than half-work.
 
 | Grant | Who asks | What it does | Without it |
 |---|---|---|---|
-| **Accessibility** | AeroSpace *or* OmniWM, `omacosy-gesture`, `omacosy-bar` (reads the focused app's menus for the app-pill popup), `omacosy-ffm` (AeroSpace mode only), `omacosy-borders` (optional; hears the ringed window close) | Move, resize and focus other apps' windows. This is the tiling itself, and it is the broadest permission here. The focus ring uses it only to hear an app report that the ringed window is closing. | Nothing tiles. Not optional in practice. Without it for `omacosy-borders` alone, the ring leaves a window closed with Cmd-W about 0.25 s later. |
+| **Accessibility** | AeroSpace *or* OmniWM, `omacosy-gesture`, `omacosy-bar` (reads the focused app's menus for the app-pill popup), `omacosy-ffm` (AeroSpace mode only) | Move, resize and focus other apps' windows. This is the tiling itself, and it is the broadest permission here. | Nothing tiles. Not optional in practice. |
 | **Input Monitoring** | Karabiner-Elements, `omacosy-gesture` (and OmniWM, under that option) | Karabiner reads keys to remap Caps Lock; `omacosy-gesture` reads raw trackpad contacts, because macOS 26 stopped carrying touch data in normal events. | No Super key, no swipe gestures. |
 | **Screen Recording** | the program that first starts `omacosy-overview` ([see below](#permissions)) | Captures a thumbnail per window for the overview cards, including windows the window manager has stashed offscreen. A screenshot of the visible screen could not see those. | Cards fall back to app icons and titles. |
 | **Bluetooth** | `omacosy-bar` | Reads adapter power and the paired-device list for the bluetooth pill and its menu. | The pill hides itself. |
@@ -123,12 +123,6 @@ something else, and the swipe is the only way in.
   request arrives on; no coordinates are gathered or sent, and the bar
   holds no location API. Delete the weather pill and nothing leaves the
   machine.
-- **The focus ring only listens.** `omacosy-borders` asks for
-  Accessibility to hear an app report that the ringed window is closing.
-  It reads the app's window list and registers for that one report on
-  that one window. It never clicks, types, moves a window or reads what a
-  window shows. Refuse the grant and the ring still works; a window
-  closed with Cmd-W keeps its ring about 0.25 s longer.
 - **omacosy's own binaries never run as root.** `install.sh` uses no
   sudo, installs no LaunchDaemon, and every helper it builds runs as
   you, in your login session.
@@ -203,7 +197,6 @@ Your personal shell config belongs in `~/.zshrc.local`; the repo's
 | Tiling WM | [AeroSpace](https://github.com/nikitabobko/AeroSpace) *or* [OmniWM](https://github.com/BarutSRB/OmniWM) via `omacosy-wm-switch` | `config/aerospace/aerospace.template.toml`, `config/omniwm/settings.toml` |
 | Super key | [Karabiner](https://karabiner-elements.pqrs.org) (Caps Lock → cmd+ctrl+alt) | `config/karabiner/` (copied, not symlinked — TCC) |
 | Status bar, popups, shade | `omacosy-bar` (self-compiled launchd agent, one process draws all of it) | `helper/bar.swift` |
-| Window borders + fullscreen shroud | `omacosy-borders` (self-compiled launchd agent) | `helper/borders.swift`, `config/borders.conf` |
 | Focus follows mouse | `omacosy-ffm` (self-compiled launchd agent; parked under OmniWM, whose native ffm takes over) | `helper/ffm.swift`, `config/ffm-ignore` |
 | Trackpad gestures | `omacosy-gesture` (self-compiled launchd agent; engine absorbed from [aerospace-swipe](https://github.com/acsandmann/aerospace-swipe), MIT) | `helper/gesture/`, `config/gesture/` (live copy: `~/.config/omacosy/gesture.json`) |
 | Workspace overview | `omacosy-overview` (self-compiled resident daemon) | `helper/overview.swift` |
@@ -235,12 +228,6 @@ Why so much of it is self-built:
   the daemon had to serve both window managers and carried more of
   our patches than upstream commits, the engine moved in-tree as
   `omacosy-gesture` (MIT notice kept).
-- **JankyBorders** keeps a bitmap per window and costs hundreds of MB.
-  `omacosy-borders` strokes one CAShapeLayer that the WindowServer
-  rasterizes, driven by SkyLight notifications for focus, move and
-  resize, so the ring glides with drags without polling. With
-  Accessibility it also hears an app report that the ringed window is
-  closing, so the ring is gone before the window starts to fade.
 - **Mission Control** cannot see AeroSpace's virtual workspaces, so a
   workspace overview cannot be had any other way than
   `omacosy-overview` capturing them itself.
@@ -542,7 +529,7 @@ individually, so anything you opened while undocked stays put.
 
 ## Themes
 
-`theme-set <name>` switches everything at once: bar, borders, wallpaper
+`theme-set <name>` switches everything at once: bar, wallpaper
 on every display, and any terminal that follows omarchy's
 `~/.config/omarchy/current/theme` convention (the author's does).
 `Super+Shift+T` cycles.
@@ -566,9 +553,9 @@ in that folder are picked up without reinstalling.
 
 Themes: `tokyo-night`, `catppuccin`, `gruvbox`, `osaka-jade`,
 `rose-pine`. Each `themes/<name>/` holds `colors.toml` (omarchy's
-22-color palette), `sketchybar.sh` / `borders.sh` (bar and ring colors;
-the file keeps its omarchy name and format, and the ring uses the theme
-accent, omarchy's own convention), and `backgrounds/` (wallpapers from
+22-color palette), `sketchybar.sh` / `borders.sh` (bar colors and the
+overview's accent; the file keeps its omarchy name and format), and
+`backgrounds/` (wallpapers from
 omarchy's MIT-licensed theme packs). Copy a directory to add one.
 `rose-pine` has no bundled wallpaper pack; its personal collection stays
 outside the repository at `~/Pictures/wallpaper/`.
@@ -657,9 +644,9 @@ AeroSpace and puts your windows back.
 Under OmniWM everything keeps working — bar, overview (with
 type-to-search), gestures, keybindings, themes — and the dwindle
 layout is native, so the split-hint machinery below simply isn't
-needed there. What changes: OmniWM draws the focus border (themed by
-theme-set), app-launching chords run through Karabiner rules that the
-switch installs and removes, and Super+Space opens OmniWM's command
+needed there. What changes: app-launching chords run through Karabiner
+rules that the switch installs and removes, and Super+Space opens
+OmniWM's command
 palette instead of Raycast.
 
 Under OmniWM the plumbing changes shape: `Super+N`/`Hyper+N` route
@@ -744,10 +731,10 @@ stops managing, all daemons and the bar stop) without uninstalling;
 
 ## Memory use
 
-About **157MB** of physical footprint (what Activity Monitor calls
-Memory) across WM, bar, three background daemons, the gesture daemon and
+About **138MB** of physical footprint (what Activity Monitor calls
+Memory) across WM, bar, two background daemons, the gesture daemon and
 Karabiner, measured docked to a second display. Resident set size reads
-~322MB, but RSS counts each process's share of the same shared system
+~293MB, but RSS counts each process's share of the same shared system
 frameworks more than once, so footprint is the number to compare.
 (Measured in AeroSpace mode; OmniWM mode is a wash — its ~44MB WM
 replaces AeroSpace plus the parked `omacosy-ffm`.)
@@ -759,12 +746,11 @@ Largest first:
 | `omacosy-bar` | 32MB | 55MB |
 | AeroSpace | 24MB | 85MB |
 | Karabiner (4 processes) | 24MB | 61MB |
-| `omacosy-borders` | 19MB | 29MB |
 | `omacosy-gesture` | 13MB | 22MB |
 | `omacosy-ffm` | 10MB | 24MB |
 
-On one display the same set measured ~155MB; the bar and the border
-overlay each draw per-screen, and AeroSpace carries a second workspace
+On one display the same set measured slightly less; the bar draws
+per-screen, and AeroSpace carries a second workspace
 set. The figures move with uptime. `omacosy-overview` caches a
 half-resolution capture per window shown, so it starts near 9MB and
 settles around 37MB; it plateaus there rather than climbing, because

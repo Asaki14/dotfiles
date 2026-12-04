@@ -33,7 +33,7 @@ backup "$REPO_DIR/config/apps.local.conf" apps.local.conf
 # Quitting the window manager restores windows it was managing —
 # whichever of the two is running (the OmniWM trial branch may have
 # either live; pkill backstops OmniWM's quit handler).
-log "Stopping AeroSpace/OmniWM, the bar, borders"
+log "Stopping AeroSpace/OmniWM, the bar"
 # omacosy's own permission entries go while the bundles still exist:
 # tccutil finds a bundle only through the app it names
 for id in com.omacosy.bar com.omacosy.gesture com.omacosy.ffm; do
@@ -43,8 +43,6 @@ osascript -e 'quit app "AeroSpace"' 2>/dev/null || true
 osascript -e 'quit app "OmniWM"' 2>/dev/null || true
 pkill -f OmniWM.app 2>/dev/null || true
 osascript -e 'quit app "Karabiner-Elements"' 2>/dev/null || true
-launchctl unload "$HOME/Library/LaunchAgents/com.omacosy.borders.plist" 2>/dev/null || true
-rm -f "$HOME/Library/LaunchAgents/com.omacosy.borders.plist" "$HOME/.local/bin/omacosy-borders"
 launchctl unload "$HOME/Library/LaunchAgents/com.omacosy.ffm.plist" 2>/dev/null || true
 rm -f "$HOME/Library/LaunchAgents/com.omacosy.ffm.plist" "$HOME/.local/bin/omacosy-ffm"
 rm -rf "$HOME/.local/share/omacosy/omacosy-ffm.app"
@@ -83,7 +81,6 @@ rm -f /tmp/omacosy-*.log /tmp/omacosy-*.err "/tmp/omacosy-overview-$(id -u).pid"
   "${TMPDIR:-/tmp}/omacosy-monitor-count"
 rm -rf "/tmp/omacosy-spawn-$(id -u).lock.d"
 rm -f "$HOME/.config/omacosy/ffm-ignore" \
-  "$HOME/.config/omacosy/borders.conf" \
   "$HOME/.config/omacosy/apps.conf" \
   "$HOME/.config/omacosy/weather.json" \
   "$HOME/.config/omacosy/gesture.json" \

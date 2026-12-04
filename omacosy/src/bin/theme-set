@@ -2,8 +2,8 @@
 # theme-set <name> — switch the whole desktop theme in one move.
 # Swaps ~/.config/omarchy/current/theme (the omarchy convention), then
 # nudges every consumer: Korren live-reloads on its own (it watches the
-# omarchy dir), the bar and borders both watch the theme and restyle
-# in place — nothing here has to tell them.
+# omarchy dir), the bar watches the theme and restyles in place —
+# nothing here has to tell it.
 
 set -euo pipefail
 # resolve through the ~/.local/bin symlink to the real repo
@@ -73,32 +73,9 @@ APPLESCRIPT
 fi
 
 
-# omacosy-bar and omacosy-borders both re-read the theme on their own
-# (kqueue on ~/.config/omarchy/current), so the symlink swap above IS
-# the notification
-
-# OmniWM draws the focus border while it is the window manager (our
-# ring clips at screen edges there — no outer gaps). Its color lives in
-# settings.toml as 0-1 floats; write the theme's ACTIVE_COLOR
-# (0xAARRGGBB) into it — OmniWM live-reloads, so this recolors at once.
-OMNIWM_SETTINGS="$HOME/.config/omniwm/settings.toml"
-if [ -f "$OMNIWM_SETTINGS" ] && [ -f "$THEMES_DIR/$NAME/borders.sh" ]; then
-  ACTIVE="$(grep -o 'ACTIVE_COLOR=0x[0-9a-fA-F]*' "$THEMES_DIR/$NAME/borders.sh" | head -1 | cut -d= -f2)"
-  if [ -n "$ACTIVE" ]; then
-    python3 - "$OMNIWM_SETTINGS" "$ACTIVE" <<'PY'
-import re, sys
-path, argb = sys.argv[1], sys.argv[2]
-v = int(argb, 16)
-r, g, b = (v >> 16 & 0xFF) / 255, (v >> 8 & 0xFF) / 255, (v & 0xFF) / 255
-t = open(path).read()
-sec = re.search(r'\[borders\.color\]\n(?:[a-z]+ = [0-9.]+\n)+', t)
-if sec:
-    new = f"[borders.color]\nalpha = 1.0\nblue = {b}\ngreen = {g}\nred = {r}\n"
-    t = t[:sec.start()] + new + t[sec.end():]
-    open(path, 'w').write(t)
-PY
-  fi
-fi
+# omacosy-bar re-reads the theme on its own (kqueue on
+# ~/.config/omarchy/current), so the symlink swap above IS the
+# notification
 
 # Ghostty reads config only at launch and has no file watcher, so render the
 # palette into an included fragment and SIGUSR2 every instance. One process

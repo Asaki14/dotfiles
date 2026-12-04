@@ -48,7 +48,6 @@ omacosy/apps.conf
 omacosy/scripts/fission_fund_wallet.json
 mpd/playlists/*
 # copied in by omacosy/src/install.sh from omacosy/src/config
-omacosy/borders.conf
 omacosy/ffm-ignore
 omacosy/gesture.json
 

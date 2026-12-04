@@ -10,9 +10,12 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   the dotfiles root, then update `UPSTREAM`. Conflicts resolve to the UNION — upstream's new
   feature and the local customisation both stay, rewritten so both hold. The recurring conflict
   files are `README.md`, `config/aerospace/aerospace.template.toml` and `helper/bar.swift`.
-  `config/omniwm/settings.toml` is state OmniWM rewrites (`[borders.color]` on every theme
-  switch, gaps from the bar's layouts), so it shows up dirty as a matter of course; restore it
-  rather than committing this machine's live values.
+  `config/omniwm/settings.toml` is state OmniWM rewrites (gaps from the bar's layouts), so it
+  shows up dirty as a matter of course; restore it rather than committing this machine's live
+  values.
+  The focus border is removed on purpose: no `helper/borders.swift`, `config/borders.conf` or
+  `com.omacosy.borders` agent, and OmniWM's `[borders] enabled = false`. Drop upstream changes
+  to the border instead of restoring it.
 
 - `helper/bar.swift` is compiled as a **single main file** (`install.sh:581-583`); a second
   source file is not possible, so fork additions live in the fenced

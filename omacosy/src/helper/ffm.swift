@@ -132,14 +132,11 @@ func windowCandidates() -> [Cand] {
         // are not focus targets either, so they are carried as blockers:
         // hovering one leaves focus exactly where it is.
         //
-        // Two things above layer 0 are emphatically NOT panels, and
-        // treating them as such would freeze focus everywhere: our own
-        // border overlay, which sits at layer 3 stretched over the
-        // focused window, and the Window Server's own windows — the
+        // Window Server's own windows are emphatically NOT panels, and
+        // treating them as such would freeze focus everywhere: the
         // CURSOR is one of them, at layer 2147483630, and it covers the
         // hit-test point by definition.
         let blocking = layer > 0
-            && !owner.hasPrefix("omacosy-borders")
             && owner != "Window Server"
         guard layer == 0 || blocking else { continue }
         let rect = CGRect(x: x, y: y, width: wd, height: h)
