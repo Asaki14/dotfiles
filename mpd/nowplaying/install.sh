@@ -16,6 +16,12 @@ swiftc -O -framework MediaPlayer -framework AppKit \
 
 sed "s#__HOME__#$HOME#g" "$here/$label.plist" > "$agent"
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+# bootout returns before the job is gone, and bootstrap fails with
+# "5: Input/output error" until it is; wait up to 10 s
+for _ in $(seq 50); do
+  launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 || break
+  sleep 0.2
+done
 launchctl bootstrap "gui/$(id -u)" "$agent"
 launchctl kickstart -k "gui/$(id -u)/$label"
 echo "$label running: $(launchctl print "gui/$(id -u)/$label" | awk '/pid =/{print $3}')"

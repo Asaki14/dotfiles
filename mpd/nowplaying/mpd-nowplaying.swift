@@ -208,5 +208,8 @@ app.setActivationPolicy(.accessory)
 publish()
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in publish() }
 signal(SIGTERM) { _ in exit(0) }
+// MPD closes idle connections; a write to the closed socket must fail with
+// EPIPE (command() then reconnects) instead of killing the process.
+signal(SIGPIPE, SIG_IGN)
 log("mpd-nowplaying up, socket \(socketPath)")
 app.run()
