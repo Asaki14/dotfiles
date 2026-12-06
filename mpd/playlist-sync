@@ -169,7 +169,8 @@ def clean_title(text):
     def drop(m):
         inner = m.group(0)[1:-1]
         return " " if is_noise(inner) or re.match(r"\s*(feat|ft|with)\b", inner, re.I) else m.group(0)
-    return re.sub(r"\([^()]*\)|\[[^\[\]]*\]|【[^【】]*】|（[^（）]*）", drop, text)
+    text = re.sub(r"\([^()]*\)|\[[^\[\]]*\]|【[^【】]*】|（[^（）]*）", drop, text)
+    return re.sub(r"\s+(?:feat|ft)\b\.?\s.*$", "", text, flags=re.I)
 
 
 def strip_trailing_noise(segment):
