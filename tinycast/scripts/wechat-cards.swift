@@ -216,13 +216,18 @@ final class WeChat {
         return View(image: image, bounds: bounds, hits: hits)
     }
 
-    func wait<T>(_ message: String, seconds: TimeInterval = 6, _ check: () throws -> T?) throws -> T {
+    private func poll<T>(seconds: TimeInterval, _ check: () throws -> T?) rethrows -> T? {
         let deadline = Date().addingTimeInterval(seconds)
         repeat {
             if let result = try check() { return result }
             Thread.sleep(forTimeInterval: 0.2)
         } while Date() < deadline
-        throw CardError(message)
+        return nil
+    }
+
+    func wait<T>(_ message: String, seconds: TimeInterval = 6, _ check: () throws -> T?) throws -> T {
+        guard let result = try poll(seconds: seconds, check) else { throw CardError(message) }
+        return result
     }
 
     func click(_ point: CGPoint) throws {
@@ -258,7 +263,7 @@ final class WeChat {
         try key(9, .maskCommand)
     }
 
-    func sendBatchMessage() throws {
+    func openComposer() throws -> View {
         let start = try wait("请先打开 e 码特公众号的主会话，并关闭制卡表单。") { () throws -> View? in
             guard app.isActive else { return nil }
             let view = try snap()
@@ -267,10 +272,33 @@ final class WeChat {
         if let menu = start.accountMenu {
             try click(CGPoint(x: start.bounds.maxX - 38, y: menu.y))
         }
-        let composer = try wait("未打开 e 码特消息输入框。") {
+        return try wait("未打开 e 码特消息输入框。") {
             let view = try snap()
             return view.isEMartChat && view.accountMenu == nil ? view : nil
         }
+    }
+
+    func restoreAccountMenu(from start: View) throws {
+        let message = "消息已发，但未切回公众号菜单；未生成卡片。"
+        // WeChat 4.2.0 puts the switch left of the voice and Send buttons.
+        let layouts: [(rightInset: CGFloat, seconds: TimeInterval)] = [(134, 2), (68, 6)]
+        var view = start
+        for layout in layouts {
+            guard view.isEMartChat else { throw CardError(message) }
+            if view.accountMenu != nil { return }
+            try click(CGPoint(x: view.bounds.maxX - layout.rightInset, y: view.bounds.maxY - 35))
+            let menu = try poll(seconds: layout.seconds) {
+                view = try snap()
+                guard view.isEMartChat else { throw CardError(message) }
+                return view.accountMenu
+            }
+            if menu != nil { return }
+        }
+        throw CardError(message)
+    }
+
+    func sendBatchMessage() throws {
+        let composer = try openComposer()
         let draftPoint = CGPoint(x: composer.bounds.midX, y: composer.bounds.maxY - 57)
         try click(draftPoint)
         guard clipboard.changeCount == clipboardChange else { throw CardError("剪贴板在运行中被改动；已停止。") }
@@ -297,8 +325,7 @@ final class WeChat {
                 $0.text == message && $0.center.x > view.bounds.midX && $0.center.y < view.bounds.maxY - 85
             } ? view : nil
         }
-        try click(CGPoint(x: sent.bounds.maxX - 68, y: sent.bounds.maxY - 35))
-        _ = try wait("消息已发，但未切回公众号菜单；未生成卡片。") { try snap().accountMenu }
+        try restoreAccountMenu(from: sent)
     }
 
     func openForm() throws -> View {
