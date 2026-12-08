@@ -200,11 +200,12 @@ airpods-name $headphones"
 }
 
 tern_plugin() {
-  say "Tern plugin"
+  say "Tern plugins"
   if command -v tern >/dev/null 2>&1; then
     run tern plugin link "$ROOT/tern/plugins/input-source-policy"
+    run tern plugin link "$ROOT/tern/plugins/prose-font"
   else
-    echo "  tern not found; after installing Tern run: tern plugin link $ROOT/tern/plugins/input-source-policy"
+    echo "  tern not found; rerun the installer after installing Tern"
   fi
 }
 

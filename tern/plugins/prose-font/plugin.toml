@@ -1,0 +1,6 @@
+schema = 1
+id = "prose-font"
+name = "Prose Font"
+version = "0.1.0"
+description = "Use the configured UI font for prose in chats and plugin blocks."
+window = "window.luau"

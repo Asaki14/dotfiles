@@ -1,0 +1,26 @@
+.sf-main[data-surface^="plugin."]:not(.sf-sans) {
+  --prose-native-mono: var(--tv-font, var(--mono)), "Ioskeley Mono Term", monospace;
+}
+
+.sf-main.sf-chat-console {
+  --prose-native-mono: var(--tv-font, var(--mono)), monospace;
+}
+
+.sf-main:is([data-surface="omp.session"].sf-chat-console,
+            [data-surface="omp.rewind"].sf-chat-console,
+            [data-surface^="plugin."]:not(.sf-sans))
+  :is(.sf-text:not(.nowrap, .char), .sf-md .md):not(.sf-tool *) {
+  font-family: var(--sans) !important;
+}
+
+:where(.sf-main:is([data-surface="omp.session"].sf-chat-console,
+                   [data-surface="omp.rewind"].sf-chat-console,
+                   [data-surface^="plugin."]:not(.sf-sans))
+  :is(.sf-text:not(.nowrap, .char), .sf-md .md):not(.sf-tool *)
+  :is(.code, pre, code, .sf-t-code, .sf-t-mono, .sf-t-num, .sf-t-path, .sf-t-key)),
+:where(.sf-main:is([data-surface="omp.session"].sf-chat-console,
+                   [data-surface="omp.rewind"].sf-chat-console,
+                   [data-surface^="plugin."]:not(.sf-sans)))
+  .sf-md .md code:not(pre *, .sf-tool *) {
+  font-family: var(--prose-native-mono);
+}
