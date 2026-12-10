@@ -86,8 +86,10 @@ struct View {
     let image: CGImage
     let bounds: CGRect
     let hits: [TextHit]
+    private var rightPaneMinX: CGFloat { bounds.minX + bounds.width * 0.46 }
+
     func find(_ text: String, inRightPane: Bool = true) -> TextHit? {
-        hits.first { $0.text.contains(text) && (!inRightPane || $0.box.midX > bounds.minX + bounds.width * 0.46) }
+        hits.first { $0.text.contains(text) && (!inRightPane || $0.box.midX > rightPaneMinX) }
     }
 
     var isEMartChat: Bool {
@@ -104,6 +106,35 @@ struct View {
               abs(guide.center.y - user.center.y) < 10, guide.center.x < user.center.x else { return nil }
         return CGPoint(x: (guide.center.x + user.center.x) / 2, y: (guide.center.y + user.center.y) / 2)
     }
+
+    static func recognize(_ image: CGImage, in bounds: CGRect) throws -> [TextHit] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { result in
+            guard let text = result.topCandidates(1).first?.string else { return nil }
+            let b = result.boundingBox
+            let box = CGRect(x: bounds.minX + b.minX * bounds.width, y: bounds.minY + (1 - b.maxY) * bounds.height,
+                             width: b.width * bounds.width, height: b.height * bounds.height)
+            return TextHit(text: text.replacingOccurrences(of: " ", with: ""), box: box)
+        }
+    }
+
+    func submitButton(below expiry: TextHit) throws -> TextHit? {
+        let label = "立即生成"
+        if let hit = find(label), hit.center.y > expiry.box.maxY { return hit }
+
+        // Full-window recognition can miss the button near the bottom edge.
+        let left = floor((rightPaneMinX - bounds.minX) * CGFloat(image.width) / bounds.width)
+        let top = floor((expiry.box.maxY - bounds.minY) * CGFloat(image.height) / bounds.height)
+        let region = CGRect(x: left, y: top, width: CGFloat(image.width) - left, height: CGFloat(image.height) - top)
+        guard !region.isEmpty, let crop = image.cropping(to: region) else { return nil }
+        let x = bounds.minX + left * bounds.width / CGFloat(image.width)
+        let y = bounds.minY + top * bounds.height / CGFloat(image.height)
+        let cropBounds = CGRect(x: x, y: y, width: bounds.maxX - x, height: bounds.maxY - y)
+        return try Self.recognize(crop, in: cropBounds).first { $0.text.contains(label) }
+    }
+
     func preview(in area: CGRect) -> Data? {
         let sx = CGFloat(image.width) / bounds.width, sy = CGFloat(image.height) / bounds.height
         let region = area.offsetBy(dx: -bounds.minX, dy: -bounds.minY).applying(CGAffineTransform(scaleX: sx, y: sy)).integral
@@ -113,6 +144,27 @@ struct View {
               let bytes = bitmap.data else { return nil }
         bitmap.draw(crop, in: CGRect(x: 0, y: 0, width: 64, height: 12))
         return Data(bytes: bytes, count: bitmap.bytesPerRow * bitmap.height)
+    }
+}
+
+struct BlankCardForm {
+    let view: View
+    let link: TextHit
+    let image: TextHit
+    let title: TextHit
+    let description: TextHit
+    let expiry: TextHit
+
+    init?(_ view: View) {
+        guard let link = view.find("点击卡片后"), let image = view.find("图片链接或者上传"),
+              let title = view.find("分享标题"), let description = view.find("分享描述"),
+              let expiry = view.find("有效期") else { return nil }
+        self.view = view
+        self.link = link
+        self.image = image
+        self.title = title
+        self.description = description
+        self.expiry = expiry
     }
 }
 
@@ -203,17 +255,7 @@ final class WeChat {
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw CardError("无法识别微信窗口；检查屏幕录制权限。")
         }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLanguages = ["zh-Hans", "en-US"]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        let hits = (request.results ?? []).compactMap { result -> TextHit? in
-            guard let text = result.topCandidates(1).first?.string else { return nil }
-            let b = result.boundingBox
-            let box = CGRect(x: bounds.minX + b.minX * bounds.width, y: bounds.minY + (1 - b.maxY) * bounds.height,
-                             width: b.width * bounds.width, height: b.height * bounds.height)
-            return TextHit(text: text.replacingOccurrences(of: " ", with: ""), box: box)
-        }
-        return View(image: image, bounds: bounds, hits: hits)
+        return View(image: image, bounds: bounds, hits: try View.recognize(image, in: bounds))
     }
 
     private func poll<T>(seconds: TimeInterval, _ check: () throws -> T?) rethrows -> T? {
@@ -328,24 +370,23 @@ final class WeChat {
         try restoreAccountMenu(from: sent)
     }
 
-    func openForm() throws -> View {
-        let start = try wait("请先打开 e 码特公众号会话。") { () throws -> View? in
+    func openForm() throws -> BlankCardForm {
+        let start = try wait("请先打开 e 码特公众号会话或空白制卡表单。") { () throws -> (view: View, form: BlankCardForm?)? in
             guard app.isActive else { return nil }
             let view = try snap()
-            return view.find("点击卡片后") != nil ||
-                (view.isEMartChat && view.accountMenu != nil) ? view : nil
+            if let form = BlankCardForm(view) { return (view, form) }
+            return view.isEMartChat && view.accountMenu != nil && view.find("点击卡片后") == nil ? (view, nil) : nil
         }
-        if start.find("点击卡片后") != nil { return start }
-        if let entry = start.find("微信分享卡片") {
+        if let form = start.form { return form }
+        if let entry = start.view.find("微信分享卡片") {
             try click(entry.center)
-        } else if let use = start.accountMenu {
+        } else if let use = start.view.accountMenu {
             try click(use)
             let entry = try wait("找不到「微信分享卡片」入口。") { try snap().find("微信分享卡片") }
             try click(entry.center)
         }
         return try wait("未打开空白的微信分享卡片表单。") {
-            let view = try snap()
-            return view.find("点击卡片后") != nil && view.find("立即生成") != nil ? view : nil
+            try BlankCardForm(snap())
         }
     }
 
@@ -363,42 +404,36 @@ final class WeChat {
         }
     }
 
-    func fill(_ card: Card, cover: String) throws -> View {
+    func fill(_ card: Card, cover: String) throws -> CGPoint {
         let form = try openForm()
-        guard let link = form.find("点击卡片后"), let image = form.find("图片链接或者上传"),
-              let title = form.find("分享标题"), let description = form.find("分享描述"), let expiry = form.find("有效期") else {
-            throw CardError("表单字段不完整；请展开微信窗口并回到空白表单。")
-        }
-        let coverPoint = CGPoint(x: image.box.minX + 17, y: image.center.y + 29)
+        let coverPoint = CGPoint(x: form.image.box.minX + 17, y: form.image.center.y + 29)
         let previewX = coverPoint.x + 32
-        let preview = CGRect(x: previewX, y: coverPoint.y - 30, width: form.bounds.maxX - previewX - 10, height: 58)
-        guard let before = form.preview(in: preview) else { throw CardError("找不到封面预览区域。") }
+        let preview = CGRect(x: previewX, y: coverPoint.y - 30, width: form.view.bounds.maxX - previewX - 10, height: 58)
+        guard let before = form.view.preview(in: preview) else { throw CardError("找不到封面预览区域。") }
         try upload(cover, at: coverPoint)
         _ = try wait("未确认封面上传成功。") { () throws -> Bool? in
             let current = try snap()
             guard current.find("点击卡片后") != nil, let after = current.preview(in: preview) else { return nil }
             return before != after ? true : nil
         }
-        let x = link.box.minX + 50
-        for (row, value) in [(link, card.link), (title, card.title), (description, card.description)] {
+        let x = form.link.box.minX + 50
+        for (row, value) in [(form.link, card.link), (form.title, card.title), (form.description, card.description)] {
             try click(CGPoint(x: x, y: row.center.y))
             try paste(value)
         }
-        try click(CGPoint(x: x, y: expiry.center.y))
+        try click(CGPoint(x: x, y: form.expiry.center.y))
         let month = try wait("找不到「1个月」有效期。") { try snap().find("1个月") }
         try click(month.center)
-        return try wait("未确认表单已填完且有效期为 1 个月。") {
+        return try wait("未确认表单已填完、有效期为 1 个月且可定位「立即生成」。") {
             let view = try snap()
-            guard let value = view.find("1个月"), abs(value.center.y - expiry.center.y) < 12,
-                  view.find("点击卡片后") == nil, view.find("长度不超过") == nil,
-                  view.find("立即生成") != nil else { return nil }
-            return view
+            guard let value = view.find("1个月"), abs(value.center.y - form.expiry.center.y) < 12,
+                  view.find("点击卡片后") == nil, view.find("长度不超过") == nil else { return nil }
+            return try view.submitButton(below: value)?.center
         }
     }
 
-    func generate(_ form: View) throws {
-        guard let submit = form.find("立即生成") else { throw CardError("找不到「立即生成」。") }
-        try click(submit.center)
+    func generate(_ submit: CGPoint) throws {
+        try click(submit)
         _ = try wait("已点击「立即生成」，但未确认结果。请检查公众号是否收到卡片，不要直接重跑。", seconds: 12) {
             let view = try snap()
             return view.find("生成完毕") != nil ? view.find("确定") : nil
