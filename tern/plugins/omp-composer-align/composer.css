@@ -122,7 +122,7 @@
 }
 
 [data-role="omp.composer.bar"] > .sf-rate::before,
-[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after {
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon:is(.gap, .gap-after) {
   display: inline-block;
   width: var(--omp-composer-icon-size);
   height: var(--omp-composer-icon-size);
@@ -140,13 +140,13 @@
   transform: translateY(-1.5px);
 }
 
-[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after {
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon:is(.gap, .gap-after) {
   color: var(--t3);
   font-size: 0;
   mask-image: url("notebook.svg");
   transform: translateY(-1px);
 }
 
-[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after + .sf-t-accent {
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon:is(.gap, .gap-after) + .sf-t-accent {
   color: var(--t3);
 }
