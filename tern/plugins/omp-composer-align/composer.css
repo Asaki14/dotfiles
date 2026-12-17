@@ -64,8 +64,18 @@
   }
 }
 
-[data-role="omp.composer.bar"] > [data-role="omp.composer.model"] > .sf-text {
-  font-size: 12px;
+[data-role="omp.composer.bar"] > [data-role="omp.composer.model"] {
+  --omp-composer-model-frame-offset: 1.5px;
+  transform: translateY(var(--omp-composer-model-frame-offset));
+
+  & > .sf-text {
+    font-size: 12px;
+    transform: translateY(calc(-1 * var(--omp-composer-model-frame-offset)));
+
+    & > .sf-t-icon {
+      transform: translateY(-0.5px);
+    }
+  }
 }
 
 [data-role="omp.composer.bar"] > [data-role="omp.composer.extras"] .sf-seg-t {
@@ -79,7 +89,7 @@
   transform: translateY(0.12em);
 }
 
-[data-role="omp.composer.bar"] :is([data-role="omp.composer.model"] > .sf-effort, [data-role="omp.composer.extras"] .sf-seg-ic) {
+[data-role="omp.composer.extras"] .sf-seg-ic {
   transform: translateY(1.5px);
 }
 
