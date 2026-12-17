@@ -1,0 +1,6 @@
+schema = 1
+id = "omp-composer-align"
+name = "OMP Composer Alignment"
+version = "0.1.0"
+description = "Align text in the native OMP composer bar."
+window = "window.luau"

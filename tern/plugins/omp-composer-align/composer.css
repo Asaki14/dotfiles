@@ -1,0 +1,104 @@
+[data-role="omp.composer.bar"] {
+  --omp-composer-icon-size: 12px;
+  --omp-composer-field-gap: 10px;
+  --omp-composer-field-inset: 5px;
+  --omp-composer-row-gap: 6px;
+  column-gap: var(--omp-composer-row-gap);
+}
+
+.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"] {
+  transform: translateY(3px);
+
+  & > .sf-place {
+    order: 10;
+    margin-left: calc(var(--omp-composer-field-gap) - var(--omp-composer-row-gap) - var(--omp-composer-field-inset));
+  }
+
+  & > [data-role="omp.composer.extras"],
+  & > [data-role="omp.composer.extras"] :is(.sf-st-row, .sf-st-l, .sf-st-r) {
+    display: contents !important;
+  }
+
+  & > [data-role="omp.composer.extras"] .sf-seg {
+    order: 40;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    margin-left: calc(var(--omp-composer-field-gap) - var(--omp-composer-row-gap) - var(--omp-composer-field-inset));
+  }
+
+  & > [data-role="omp.composer.extras"] .sf-seg:not(:has(.sf-seg-ic > svg)) {
+    order: 20;
+    margin-left: calc(var(--omp-composer-field-gap) - var(--omp-composer-row-gap) - 2 * var(--omp-composer-field-inset));
+  }
+
+  & > .sf-rate {
+    order: 30;
+  }
+
+  &:has(> .sf-rate) > [data-role="omp.composer.extras"] .sf-seg:not(:has(.sf-seg-ic > svg)) {
+    margin-right: calc(var(--omp-composer-field-gap) - 2 * var(--omp-composer-row-gap) - var(--omp-composer-field-inset));
+  }
+
+  & > [data-role="omp.composer.usage"] {
+    order: 50;
+    margin-left: auto;
+  }
+
+  & > [data-role="omp.composer.usage"] ~ * {
+    order: 60;
+  }
+}
+
+[data-role="omp.composer.bar"] > [data-role="omp.composer.model"] > .sf-text {
+  font-size: 12px;
+}
+
+[data-role="omp.composer.bar"] > [data-role="omp.composer.extras"] .sf-seg-t {
+  height: 0.98em;
+  line-height: 0.98em;
+  /* The status spans paint above the standalone composer text's baseline. */
+  transform: translateY(0.09em);
+}
+
+[data-role="omp.composer.bar"] > .sf-place > :is(.sf-place-dir, .sf-place-sep, .sf-place-leaf) {
+  transform: translateY(0.12em);
+}
+
+[data-role="omp.composer.bar"] :is([data-role="omp.composer.model"] > .sf-effort, [data-role="omp.composer.extras"] .sf-seg-ic) {
+  transform: translateY(1.5px);
+}
+
+[data-role="omp.composer.bar"] > .sf-place > svg.ico {
+  transform: translateY(2px);
+}
+
+[data-role="omp.composer.bar"] > .sf-rate::before,
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after {
+  display: inline-block;
+  width: var(--omp-composer-icon-size);
+  height: var(--omp-composer-icon-size);
+  margin-right: 4px;
+  vertical-align: middle;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+[data-role="omp.composer.bar"] > .sf-rate::before {
+  content: "";
+  mask-image: url("gauge.svg");
+  transform: translateY(-1.5px);
+}
+
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after {
+  color: var(--t3);
+  font-size: 0;
+  mask-image: url("notebook.svg");
+  transform: translateY(-1px);
+}
+
+[data-role="omp.composer.extras"] .sf-seg-t > .sf-t-accent.sf-t-icon.gap-after + .sf-t-accent {
+  color: var(--t3);
+}

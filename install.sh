@@ -204,6 +204,13 @@ tern_plugin() {
   if command -v tern >/dev/null 2>&1; then
     run tern plugin link "$ROOT/tern/plugins/input-source-policy"
     run tern plugin link "$ROOT/tern/plugins/prose-font"
+    local plugins
+    plugins="$(tern plugin dir)"
+    if [ -d "$plugins/omp-composer-align" ]; then
+      printf '  = %s (kept)\n' "$plugins/omp-composer-align"
+    else
+      run tern plugin link "$ROOT/tern/plugins/omp-composer-align"
+    fi
   else
     echo "  tern not found; rerun the installer after installing Tern"
   fi
