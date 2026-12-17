@@ -48,6 +48,10 @@
   & > [data-role="omp.composer.usage"] ~ * {
     order: 60;
   }
+
+  & > [data-role="omp.composer.usage"]:not(:empty) ~ * {
+    margin-left: 0;
+  }
 }
 
 [data-role="omp.composer.bar"] > [data-role="omp.composer.model"] > .sf-text {
