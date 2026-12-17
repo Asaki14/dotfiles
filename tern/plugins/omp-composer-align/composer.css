@@ -14,6 +14,16 @@
     margin-left: calc(var(--omp-composer-field-gap) - var(--omp-composer-row-gap) - var(--omp-composer-field-inset));
   }
 
+  & > .sf-place.sf-cut {
+    display: flex !important;
+    min-width: calc(var(--omp-composer-icon-size) + 2 * var(--omp-composer-field-inset));
+    overflow: hidden;
+  }
+
+  & > .sf-place.sf-cut > :is(.sf-place-dir, .sf-place-sep) {
+    display: none;
+  }
+
   & > [data-role="omp.composer.extras"],
   & > [data-role="omp.composer.extras"] :is(.sf-st-row, .sf-st-l, .sf-st-r) {
     display: contents !important;
