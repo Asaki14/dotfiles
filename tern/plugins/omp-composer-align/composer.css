@@ -6,6 +6,25 @@
   column-gap: var(--omp-composer-row-gap);
 }
 
+/* The folder chip stands for the repository: show only what changed, not the branch. */
+[data-role="omp.composer.bar"] > .sf-tags > .sf-git {
+  & > :is(.ico, .sf-git-br) {
+    display: none;
+  }
+
+  & > .sf-git-c:not([hidden]) ~ .sf-git-c {
+    margin-left: 4px;
+  }
+
+  & > .sf-git-c {
+    margin-left: 0;
+  }
+
+  &:not(:has(> .sf-git-c:not([hidden]))) {
+    display: none;
+  }
+}
+
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"] {
   transform: translateY(3px);
 
@@ -22,6 +41,11 @@
 
   & > .sf-place.sf-cut > :is(.sf-place-dir, .sf-place-sep) {
     display: none;
+  }
+
+  & > .sf-tags {
+    order: 11;
+    margin-left: calc(-1 * var(--omp-composer-row-gap));
   }
 
   & > [data-role="omp.composer.extras"],
