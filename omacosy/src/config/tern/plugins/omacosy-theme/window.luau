@@ -9,9 +9,8 @@ local css: string? = nil
 
 local function apply(cx: WindowCx)
 	cx.settings:set_many({
-		theme = "System",
+		theme = "Dark",
 		theme_dark = "omacosy",
-		theme_light = "omacosy",
 		material = "Clear",
 	})
 	local source = ""
