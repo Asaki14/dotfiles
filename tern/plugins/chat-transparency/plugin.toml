@@ -1,0 +1,6 @@
+schema = 1
+id = "chat-transparency"
+name = "Chat Transparency"
+version = "0.1.0"
+description = "Use the window's Clear material behind chats without an extra tint."
+window = "window.luau"
