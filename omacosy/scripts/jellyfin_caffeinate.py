@@ -4,7 +4,9 @@
 Reads Jellyfin's log for "started/stopped playback" events, so no API key is
 needed. Run every 30 s from a LaunchAgent. Turns disablesleep on when a session
 is active and off GRACE seconds after the last one ends, but only if this script
-turned it on: a manual caffeinate pill is never overridden.
+turned it on: a manual caffeinate pill is never overridden. macOS decides on
+lid-close sleep only when the lid closes, so if the lid is already closed when
+disablesleep is released, the Mac is put to sleep explicitly.
 Needs the omacosy `sudo -n pmset -a disablesleep 0|1` sudoers rule.
 """
 import glob
@@ -54,6 +56,14 @@ def set_sleep_disabled(on):
         sys.exit(f"pmset failed: {r.stderr.strip()}")
 
 
+def lid_closed():
+    out = subprocess.run(
+        ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "1"],
+        capture_output=True, text=True,
+    ).stdout
+    return bool(re.search(r'"AppleClamshellState" = Yes', out))
+
+
 def read_state():
     try:
         owned, last = open(STATE).read().split()
@@ -82,6 +92,8 @@ def main():
     elif owned and now - last_active > GRACE:
         set_sleep_disabled(False)
         write_state(False, now)
+        if lid_closed():
+            subprocess.run(["pmset", "sleepnow"], capture_output=True)
     else:
         write_state(owned, last_active)
 
