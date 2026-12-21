@@ -39,10 +39,6 @@
     overflow: hidden;
   }
 
-  & > .sf-place.sf-cut > :is(.sf-place-dir, .sf-place-sep) {
-    display: none;
-  }
-
   & > .sf-tags {
     order: 11;
     margin-left: calc(-1 * var(--omp-composer-row-gap));
@@ -109,7 +105,11 @@
   transform: translateY(0.09em);
 }
 
-[data-role="omp.composer.bar"] > .sf-place > :is(.sf-place-dir, .sf-place-sep, .sf-place-leaf) {
+[data-role="omp.composer.bar"] > .sf-place > :is(.sf-place-dir, .sf-place-sep) {
+  display: none;
+}
+
+[data-role="omp.composer.bar"] > .sf-place > .sf-place-leaf {
   transform: translateY(0.12em);
 }
 
