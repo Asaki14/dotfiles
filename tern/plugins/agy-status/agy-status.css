@@ -10,13 +10,14 @@
     margin-left: -3px;
   }
 
-  /* Align effort ring & chevron inside the model pill to the model name text row. */
-  & > [data-role="omp.composer.model"] > .sf-effort {
-    transform: translateY(2.2px);
-  }
+  /* Move the model pill frame (border + effort ring + chevron) down onto the model text row,
+     while composer.css counter-shifts .sf-text by -var(--omp-composer-model-frame-offset). */
+  & > [data-role="omp.composer.model"] {
+    --omp-composer-model-frame-offset: 1.7px;
 
-  & > [data-role="omp.composer.model"] > .sf-icon {
-    transform: translateY(1.9px);
+    & > .sf-effort {
+      transform: translateY(0.5px);
+    }
   }
 
   /* Align folder, git tags, cache_hit, and TPS optically to the model name text row. */
