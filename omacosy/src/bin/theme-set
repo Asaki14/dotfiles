@@ -92,4 +92,7 @@ fi
 # Tern: regenerate and apply the desktop palette and native-agent CSS.
 "$REPO_DIR/bin/tern-theme-fragment" "$THEMES_DIR/$NAME" >/dev/null 2>&1 || true
 
+# Antigravity CLI & App: sync custom CLI theme and App theme seeds.
+"$REPO_DIR/bin/agy-theme-fragment" "$THEMES_DIR/$NAME" >/dev/null 2>&1 || true
+
 echo "theme: $NAME"

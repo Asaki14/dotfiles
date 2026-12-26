@@ -784,6 +784,7 @@ link "$REPO_DIR/bin/ghostty-theme-fragment" "$HOME/.local/bin/ghostty-theme-frag
 link "$REPO_DIR/bin/rmpc-theme-fragment" "$HOME/.local/bin/rmpc-theme-fragment"
 link "$REPO_DIR/bin/yazi-theme-fragment" "$HOME/.local/bin/yazi-theme-fragment"
 link "$REPO_DIR/bin/tern-theme-fragment" "$HOME/.local/bin/tern-theme-fragment"
+link "$REPO_DIR/bin/agy-theme-fragment" "$HOME/.local/bin/agy-theme-fragment"
 # dooit follows the desktop palette; enable with `from omacosy import
 # follow_omacosy_theme` in dooit's config.py (platformdirs: Application Support)
 link "$REPO_DIR/config/dooit/omacosy.py" "$HOME/Library/Application Support/dooit/omacosy.py"
