@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Emit local Antigravity (agy) transcript cache hit rate and estimated TPS JSON."""
+"""Emit local Antigravity (agy) transcript metrics, composer prediction, and handoff state."""
 
 from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import pathlib
 import subprocess
 import sys
@@ -13,7 +12,9 @@ import time
 from typing import Any
 
 BRAIN_DIR = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "brain"
-ADVISOR_STALE_SEC = max(60, int(os.environ.get("AGY_ADVISOR_TIMEOUT") or "45") + 30)
+HANDOFF_READY_PATH = pathlib.Path.home() / ".omp" / "agent" / "cache" / "agy-handoff-ready.json"
+PREDICTION_MAX_AGE_SEC = 1800
+HANDOFF_MAX_AGE_SEC = 1800
 
 
 def parse_iso(text: Any) -> float | None:
@@ -25,75 +26,24 @@ def parse_iso(text: Any) -> float | None:
         return None
 
 
-def pid_alive(pid: Any) -> bool:
-    if not isinstance(pid, int) or pid <= 1:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
-def read_advisor(artifact_dir: pathlib.Path | None) -> dict[str, Any]:
-    if os.environ.get("AGY_ADVISOR_DISABLED") == "1":
-        return {"enabled": False}
-    if artifact_dir is None:
-        return {"enabled": True, "status": "idle", "label": "adv"}
-    state_path = artifact_dir / "scratch" / ".advisor_state.json"
-    if not state_path.is_file():
-        return {"enabled": True, "status": "idle", "label": "adv"}
-    try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"enabled": True, "status": "idle", "label": "adv"}
-    if not isinstance(state, dict):
-        return {"enabled": True, "status": "idle", "label": "adv"}
-
-    status = str(state.get("status") or "idle")
-    if status == "running":
-        started = int(state.get("startedAt") or 0)
-        if not (pid_alive(state.get("pid")) and (time.time() - started) <= ADVISOR_STALE_SEC):
-            status = "error"
-    if state.get("pendingNote"):
-        status = "findings"
-
-    labels = {
-        "running": "adv ⋯",
-        "findings": "adv !",
-        "lgtm": "adv ✓",
-        "delivered": "adv ✓",
-        "error": "adv ✕",
-        "idle": "adv",
-    }
-    return {
-        "enabled": True,
-        "status": status,
-        "label": labels.get(status, "adv"),
-    }
-
-
-def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None]:
+def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None, int]:
     if not BRAIN_DIR.is_dir():
-        return {"available": False, "error": "brain dir missing"}, None
+        return {"available": False, "error": "brain dir missing"}, None, -1
 
     candidates = list(BRAIN_DIR.glob("*/.system_generated/logs/transcript.jsonl"))
     if not candidates:
-        return {"available": False, "error": "no transcript found"}, None
+        return {"available": False, "error": "no transcript found"}, None, -1
 
     latest = max(candidates, key=lambda p: p.stat().st_mtime)
     artifact_dir = latest.parents[2] if len(latest.parents) >= 3 else None
     total_in = 0
     total_cache = 0
     rows: list[dict[str, Any]] = []
+    latest_user_step = -1
 
     try:
         with latest.open("r", encoding="utf-8") as fh:
-            for line in fh:
+            for idx, line in enumerate(fh):
                 line = line.strip()
                 if not line:
                     continue
@@ -102,12 +52,15 @@ def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None]:
                 except json.JSONDecodeError:
                     continue
                 rows.append(row)
+                if row.get("type") == "USER_INPUT" or row.get("source") == "USER":
+                    raw_si = row.get("step_index")
+                    latest_user_step = int(raw_si) if raw_si is not None else idx
                 if "input_tokens" not in row and "cache_read_tokens" not in row:
                     continue
                 total_in += int(row.get("input_tokens") or 0)
                 total_cache += int(row.get("cache_read_tokens") or 0)
     except OSError as exc:
-        return {"available": False, "error": str(exc)}, artifact_dir
+        return {"available": False, "error": str(exc)}, artifact_dir, latest_user_step
 
     # Estimate end-to-end output throughput (tok/s) from model response -> immediate model step timestamps.
     tps_samples: list[tuple[int, float]] = []
@@ -145,7 +98,61 @@ def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None]:
             "tps": tps,
         },
         artifact_dir,
+        latest_user_step,
     )
+
+
+def read_prediction(artifact_dir: pathlib.Path | None, latest_user_step: int) -> dict[str, Any] | None:
+    if artifact_dir is None:
+        return None
+    pred_path = artifact_dir / "scratch" / ".composer_prediction.json"
+    if not pred_path.is_file():
+        return None
+    try:
+        data = json.loads(pred_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    text = str(data.get("text") or "").strip()
+    if not text:
+        return None
+    created = int(data.get("createdAt") or 0)
+    if created and (time.time() - created) > PREDICTION_MAX_AGE_SEC:
+        return None
+    raw_ts = data.get("turnStartStep")
+    pred_turn = int(raw_ts) if raw_ts is not None else -1
+    if latest_user_step > pred_turn:
+        return None
+
+    return {
+        "text": text,
+        "path": str(pred_path),
+        "turn_start_step": pred_turn,
+    }
+
+
+def read_handoff() -> dict[str, Any] | None:
+    if not HANDOFF_READY_PATH.is_file():
+        return None
+    try:
+        data = json.loads(HANDOFF_READY_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    conv_id = str(data.get("conversationId") or "").strip()
+    created = int(data.get("createdAt") or 0)
+    if not conv_id or (created and (time.time() - created) > HANDOFF_MAX_AGE_SEC):
+        return None
+    return {
+        "conversation_id": conv_id,
+        "title": str(data.get("title") or "Handoff"),
+        "cwd": str(data.get("cwd") or ""),
+        "resume_command": str(data.get("resumeCommand") or f"agy --resume {conv_id}"),
+        "created_at": created,
+    }
 
 
 def is_agy_active() -> bool:
@@ -168,11 +175,12 @@ def is_agy_active() -> bool:
 
 
 def main() -> int:
-    transcript, artifact_dir = read_transcript()
+    transcript, artifact_dir, latest_user_step = read_transcript()
     out = {
         "active": is_agy_active(),
         "transcript": transcript,
-        "advisor": read_advisor(artifact_dir),
+        "prediction": read_prediction(artifact_dir, latest_user_step),
+        "handoff": read_handoff(),
     }
     sys.stdout.write(json.dumps(out, ensure_ascii=False))
     return 0

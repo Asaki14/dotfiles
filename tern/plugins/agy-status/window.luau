@@ -46,24 +46,38 @@ type Transcript = {
 	tps: number?,
 }
 
-type Advisor = {
-	enabled: boolean?,
-	status: string?,
-	label: string?,
+type Prediction = {
+	text: string?,
+	path: string?,
+	turn_start_step: number?,
+}
+
+type Handoff = {
+	conversation_id: string?,
+	title: string?,
+	cwd: string?,
+	resume_command: string?,
+	created_at: number?,
 }
 
 type StatusPayload = {
 	active: boolean?,
 	transcript: Transcript?,
-	advisor: Advisor?,
+	prediction: Prediction?,
+	handoff: Handoff?,
 }
 
 local fetching = false
 local last_dynamic_css = ""
+local current_prediction: Prediction? = nil
+local current_handoff: Handoff? = nil
+local last_notified_handoff_id = ""
+local last_payload: StatusPayload? = nil
 
 local function css_escape(text: string): string
 	local escaped = string.gsub(text, "\\", "\\\\")
 	escaped = string.gsub(escaped, '"', '\\"')
+	escaped = string.gsub(escaped, "\n", " ")
 	return escaped
 end
 
@@ -79,6 +93,7 @@ local function render_inline_css(payload: StatusPayload)
 	local tr = payload.transcript
 	local parts: { string } = {}
 	local bar = '.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))'
+	local acp_dock = '.sf-dock:not(.sf-folded):has([data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])))'
 
 	-- cache_hit (order 20): OMP database icon + percentage.
 	if tr ~= nil and tr.available and tr.hit_pct ~= nil then
@@ -92,28 +107,6 @@ local function render_inline_css(payload: StatusPayload)
 				.. '"; padding-left: 16px; color: var(--t3); background-image: url("'
 				.. icon
 				.. '"); background-size: 12px 12px; background-position: left center; background-repeat: no-repeat; }'
-		)
-	end
-
-	-- Advisor status (order 20, right after cache_hit inside extras::after).
-	local adv = payload.advisor
-	if adv ~= nil and adv.enabled and adv.label ~= nil and adv.label ~= "" then
-		local adv_color = "var(--t3)"
-		if adv.status == "running" then
-			adv_color = "var(--sf-p-warning, #f9e2af)"
-		elseif adv.status == "lgtm" then
-			adv_color = "var(--sf-p-success, #a6e3a1)"
-		elseif adv.status == "findings" or adv.status == "error" then
-			adv_color = "var(--sf-p-error, #f38ba8)"
-		end
-		table.insert(
-			parts,
-			bar
-				.. ' > [data-role="omp.composer.extras"]::after { content: "'
-				.. css_escape(adv.label)
-				.. '"; margin-left: 10px; color: '
-				.. adv_color
-				.. "; }"
 		)
 	end
 
@@ -132,6 +125,22 @@ local function render_inline_css(payload: StatusPayload)
 		)
 	end
 
+	-- Next-prompt ghost suggestion inside the empty ACP composer input box.
+	local pred = payload.prediction
+	if pred ~= nil and pred.text ~= nil and pred.text ~= "" then
+		table.insert(
+			parts,
+			acp_dock .. " .sf-editor.empty .sf-ed-ph { font-size: 0 !important; line-height: 0 !important; }"
+		)
+		table.insert(
+			parts,
+			acp_dock
+				.. ' .sf-editor.empty .sf-ed-ph::after { content: "'
+				.. css_escape(pred.text .. "   ⌥⇥")
+				.. '"; font-size: 18.3077px; line-height: var(--sf-lh, 1.45); color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; }'
+		)
+	end
+
 	local next_css = table.concat(parts, "\n")
 	if next_css ~= last_dynamic_css then
 		tern.css("agy-status-inline", next_css)
@@ -139,7 +148,19 @@ local function render_inline_css(payload: StatusPayload)
 	end
 end
 
-local function apply_payload(raw: string)
+local function clear_prediction_state()
+	local pred = current_prediction
+	current_prediction = nil
+	if pred ~= nil and pred.path ~= nil and pred.path ~= "" then
+		tern.process.run({ "rm", "-f", pred.path }, { timeout_ms = 2000 }, function() end)
+	end
+	if last_payload ~= nil then
+		last_payload.prediction = nil
+		render_inline_css(last_payload)
+	end
+end
+
+local function apply_payload(raw: string, cx: WindowCx?)
 	if raw == "" then
 		return
 	end
@@ -148,7 +169,23 @@ local function apply_payload(raw: string)
 		tern.log.warn("agy-status: invalid json", raw)
 		return
 	end
-	render_inline_css(decoded :: StatusPayload)
+	local payload = decoded :: StatusPayload
+	last_payload = payload
+	current_prediction = payload.prediction
+	current_handoff = payload.handoff
+	render_inline_css(payload)
+
+	local hf = payload.handoff
+	if hf ~= nil and hf.conversation_id ~= nil and hf.conversation_id ~= "" then
+		local now_sec = math.floor(tern.now() / 1000)
+		local created = hf.created_at or 0
+		if hf.conversation_id ~= last_notified_handoff_id and (now_sec - created) <= 90 then
+			last_notified_handoff_id = hf.conversation_id
+			if cx ~= nil then
+				cx:toast("info", "⚡ Handoff 已就绪", "按 ⌥⇧H 在新标签页打开：" .. (hf.title or "Handoff"))
+			end
+		end
+	end
 end
 
 local function poll()
@@ -156,15 +193,124 @@ local function poll()
 		return
 	end
 	fetching = true
-	tern.process.run({ "python3", "-B", script }, { timeout_ms = 5000 }, function(res: ProcessResult, _cx: WindowCx?)
+	tern.process.run({ "python3", "-B", script }, { timeout_ms = 5000 }, function(res: ProcessResult, cx: WindowCx?)
 		fetching = false
 		if res.status == 0 then
-			apply_payload(res.stdout)
+			apply_payload(res.stdout, cx)
 		else
 			tern.log.warn("agy-status: script failed", res.stderr)
 		end
 	end)
 end
+
+local function burst_poll()
+	for _, delay_ms in { 1500, 3500, 6000, 9000, 13000, 18000 } do
+		tern.timer(delay_ms, function(_cx: WindowCx?)
+			poll()
+		end)
+	end
+end
+
+local function focused_agy_pane(cx: WindowCx): number?
+	local pane = cx.session:focused()
+	if pane == nil then
+		return nil
+	end
+	local info = cx.session:pane(pane)
+	if info == nil then
+		return nil
+	end
+	if info.kind == "agent" and info.program == "agy" then
+		return pane
+	end
+	return nil
+end
+
+tern.command({
+	id = "accept_prediction",
+	title = "Accept Predicted Next Prompt",
+	description = "Insert the predicted next prompt into the focused agy composer",
+	icon = "sparkle",
+	keys = { "alt+tab" },
+	available = function(cx: WindowCx): boolean
+		return current_prediction ~= nil
+			and current_prediction.text ~= nil
+			and current_prediction.text ~= ""
+			and focused_agy_pane(cx) ~= nil
+	end,
+	run = function(cx: WindowCx)
+		local pane = focused_agy_pane(cx)
+		local pred = current_prediction
+		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
+			return
+		end
+		local text = pred.text
+		clear_prediction_state()
+		cx:run(pane, text)
+	end,
+})
+
+tern.command({
+	id = "send_prediction",
+	title = "Send Predicted Next Prompt",
+	description = "Submit the predicted next prompt directly to the focused agy chat",
+	icon = "sparkle",
+	keys = { "cmd+alt+enter" },
+	available = function(cx: WindowCx): boolean
+		return current_prediction ~= nil
+			and current_prediction.text ~= nil
+			and current_prediction.text ~= ""
+			and focused_agy_pane(cx) ~= nil
+	end,
+	run = function(cx: WindowCx)
+		local pane = focused_agy_pane(cx)
+		local pred = current_prediction
+		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
+			return
+		end
+		local text = pred.text
+		clear_prediction_state()
+		local ok, res = pcall(function()
+			return cx.agents:try_ask(pane, text)
+		end)
+		if not ok or (type(res) == "table" and res.status ~= "accepted" and res.status ~= "queued") then
+			cx:run(pane, text .. "\r")
+		end
+	end,
+})
+
+tern.command({
+	id = "open_handoff",
+	title = "Open Latest Handoff Session",
+	description = "Open the latest agy handoff conversation in a new Tern ACP tab",
+	icon = "branch",
+	keys = { "alt+shift+h" },
+	available = function(_cx: WindowCx): boolean
+		return current_handoff ~= nil and current_handoff.conversation_id ~= nil and current_handoff.conversation_id ~= ""
+	end,
+	run = function(cx: WindowCx)
+		local hf = current_handoff
+		if hf == nil or hf.conversation_id == nil or hf.conversation_id == "" then
+			cx:toast("info", "暂无待切入的 Handoff 会话")
+			return
+		end
+		local args = { "tern", "new", "tab" }
+		if hf.cwd ~= nil and hf.cwd ~= "" then
+			table.insert(args, "--cwd")
+			table.insert(args, hf.cwd)
+		end
+		table.insert(args, "--")
+		table.insert(args, "agy")
+		table.insert(args, "--resume")
+		table.insert(args, hf.conversation_id)
+		tern.process.run(args, { timeout_ms = 5000 }, function(res: ProcessResult, cb_cx: WindowCx?)
+			if res.status ~= 0 and cb_cx ~= nil then
+				cb_cx:copy(hf.resume_command or ("agy --resume " .. (hf.conversation_id or "")))
+				cb_cx:toast("warning", "自动打开失败，已复制接续命令", hf.resume_command)
+			end
+		end)
+	end,
+})
 
 local function schedule()
 	tern.timer(5000, function(_cx: WindowCx?)
@@ -188,4 +334,5 @@ end)
 
 tern.on("agent_finished", function(_ev: any, _cx: WindowCx)
 	poll()
+	burst_poll()
 end)

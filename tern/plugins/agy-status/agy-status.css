@@ -60,7 +60,6 @@
 }
 
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"]::before,
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"]::after,
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::before {
   display: inline-flex;
   align-items: center;
