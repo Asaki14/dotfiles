@@ -10,6 +10,15 @@
     margin-left: -3px;
   }
 
+  /* Align effort ring & chevron inside the model pill to the model name text row. */
+  & > [data-role="omp.composer.model"] > .sf-effort {
+    transform: translateY(2.2px);
+  }
+
+  & > [data-role="omp.composer.model"] > .sf-icon {
+    transform: translateY(1.9px);
+  }
+
   /* Align folder, git tags, cache_hit, and TPS optically to the model name text row. */
   & > .sf-place > svg.ico {
     transform: translateY(2.2px);
