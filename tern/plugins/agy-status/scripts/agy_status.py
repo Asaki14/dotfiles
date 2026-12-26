@@ -45,6 +45,15 @@ def fmt_reset(iso_text: str) -> str:
         return iso_text
 
 
+def parse_iso(text: Any) -> float | None:
+    if not text or not isinstance(text, str):
+        return None
+    try:
+        return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def read_transcript() -> dict[str, Any]:
     if not BRAIN_DIR.is_dir():
         return {"available": False, "error": "brain dir missing"}
@@ -62,6 +71,7 @@ def read_transcript() -> dict[str, Any]:
     last_in = 0
     last_cache = 0
     last_out = 0
+    rows: list[dict[str, Any]] = []
 
     try:
         with latest.open("r", encoding="utf-8") as fh:
@@ -73,6 +83,7 @@ def read_transcript() -> dict[str, Any]:
                     row = json.loads(line)
                 except json.JSONDecodeError:
                     continue
+                rows.append(row)
                 if "input_tokens" not in row and "cache_read_tokens" not in row:
                     continue
                 inp = int(row.get("input_tokens") or 0)
@@ -90,6 +101,33 @@ def read_transcript() -> dict[str, Any]:
     except OSError as exc:
         return {"available": False, "error": str(exc)}
 
+    # Estimate end-to-end output throughput (tok/s) from model response -> immediate model step timestamps.
+    tps_samples: list[tuple[int, float]] = []
+    for idx, row in enumerate(rows):
+        if row.get("type") != "PLANNER_RESPONSE":
+            continue
+        out = int(row.get("output_tokens") or 0)
+        if out <= 0 or idx + 1 >= len(rows):
+            continue
+        nxt = rows[idx + 1]
+        if nxt.get("source") != "MODEL":
+            continue
+        t0 = parse_iso(row.get("created_at"))
+        t1 = parse_iso(nxt.get("created_at"))
+        if t0 is None or t1 is None:
+            continue
+        elapsed = t1 - t0
+        if 0 < elapsed <= 300:
+            tps_samples.append((out, elapsed))
+
+    tps = None
+    if tps_samples:
+        recent = tps_samples[-3:]
+        sum_out = sum(item[0] for item in recent)
+        sum_dt = sum(item[1] for item in recent)
+        if sum_dt > 0:
+            tps = round(sum_out / sum_dt, 1)
+
     denom = total_in + total_cache
     hit_pct = round(100.0 * total_cache / denom, 1) if denom > 0 else 0.0
     last_ctx = last_in + last_cache
@@ -100,6 +138,7 @@ def read_transcript() -> dict[str, Any]:
         "model": last_model,
         "turns": turns,
         "hit_pct": hit_pct,
+        "tps": tps,
         "last_ctx": last_ctx,
         "last_ctx_fmt": fmt_tokens(last_ctx),
         "total_in": total_in,

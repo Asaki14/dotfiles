@@ -35,6 +35,7 @@ end
 type Transcript = {
 	available: boolean?,
 	hit_pct: number?,
+	tps: number?,
 	last_ctx_fmt: string?,
 	total_out_fmt: string?,
 }
@@ -96,14 +97,27 @@ local function render_inline_css(payload: StatusPayload)
 	local parts: { string } = {}
 	local bar = '.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))'
 
+	-- cache_hit (order 20): plain text, no icon, matching OMP's status bar.
 	if tr ~= nil and tr.available and tr.hit_pct ~= nil then
-		local icon = gauge_data_url(read_muted_color())
 		local hit = pct_label(tr.hit_pct)
 		table.insert(
 			parts,
 			bar
-				.. '::before { order: 30; content: "'
+				.. ' > [data-role="omp.composer.extras"]::before { content: "'
 				.. css_escape(hit)
+				.. '"; color: var(--t3); }'
+		)
+	end
+
+	-- TPS (order 30): gauge icon, matching OMP's .sf-rate slot.
+	if tr ~= nil and tr.available and tr.tps ~= nil then
+		local icon = gauge_data_url(read_muted_color())
+		local tps_text = string.format("%.0f tok/s", tr.tps)
+		table.insert(
+			parts,
+			bar
+				.. '::before { order: 30; content: "'
+				.. css_escape(tps_text)
 				.. '"; padding-left: 16px; margin-left: 6px; color: var(--t3); background-image: url("'
 				.. icon
 				.. '"); background-size: 12px 12px; background-position: left center; background-repeat: no-repeat; }'

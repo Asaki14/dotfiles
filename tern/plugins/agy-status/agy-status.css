@@ -4,11 +4,28 @@
   --agy-quota-color: var(--t3);
 }
 
+/* Hide the mode selector (Default/Accept Edits/Auto/Plan) in ACP chats when launching with skip-permissions. */
+.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.model"] + .sf-row.sf-act {
+  display: none;
+}
+
+/* Turn the empty OMP extras slot into the plain-text cache_hit host (no icon, matching OMP). */
+.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"] {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  align-items: center;
+  order: 20;
+  margin-left: 6px;
+}
+
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > :is(.sf-place, .sf-tags) ~ :not(.sf-tags, .sf-caption, [data-role="omp.composer.extras"], .sf-rate, [data-role="omp.composer.usage"]) {
   order: 60;
   margin-left: 4px;
 }
 
+.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"]::before,
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::before,
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::after {
   display: inline-flex;
