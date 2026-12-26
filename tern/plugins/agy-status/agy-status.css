@@ -15,7 +15,7 @@
     transform: none;
   }
 
-  /* Repurpose the empty OMP extras slot for plain-text cache_hit (no icon, matching OMP). */
+  /* Repurpose the OMP extras slot for plain-text cache_hit (no icon, matching OMP). */
   & > [data-role="omp.composer.extras"] {
     display: inline-flex !important;
     flex: 0 0 auto !important;
@@ -25,6 +25,11 @@
     align-items: center;
     order: 20;
     margin-left: -2.5px;
+
+    /* Hide ACP's built-in quota segments (5h / 7d) so they don't collide with cache_hit. */
+    & > * {
+      display: none !important;
+    }
   }
 
   /* With git changes shown, keep a clean 10px gap after the git chip. */
