@@ -47,6 +47,14 @@
     }
   }
 
+  /* Explicitly hide nested status rows and quota chips (overrides display: contents on .sf-st-row/.sf-st-l). */
+  & > [data-role="omp.composer.extras"] .sf-st-row,
+  & > [data-role="omp.composer.extras"] .sf-st-l,
+  & > [data-role="omp.composer.extras"] .sf-st-r,
+  & > [data-role="omp.composer.extras"] .sf-seg {
+    display: none !important;
+  }
+
   /* With git changes shown, keep a clean 10px gap after the git chip. */
   &:has(> .sf-tags .sf-git-c:not([hidden])) > [data-role="omp.composer.extras"] {
     margin-left: 4px;
