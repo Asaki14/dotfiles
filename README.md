@@ -80,7 +80,7 @@ Start the tools, then use the shortcuts below to jump back. The music, file and 
 
 | Shortcut | Action |
 |---|---|
-| `Super+Enter` / `Super+Shift+Enter` | Focus the terminal, launching it if needed / open the default browser |
+| `Super+Enter` / `Super+Shift+Enter` | Focus Antigravity, launching it if needed / open the default browser |
 | `Super+Shift+A` | Return to Tern's `Agent` session |
 | `Super+Shift+S` | Music: rmpc |
 | `Super+Shift+Y` | Files: yazi |

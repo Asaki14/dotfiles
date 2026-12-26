@@ -80,7 +80,7 @@ Tern 窗口内的窗格布局。
 
 | 快捷键 | 操作 |
 |---|---|
-| `Super+Enter` / `Super+Shift+Enter` | 聚焦终端，未打开则启动 / 打开默认浏览器 |
+| `Super+Enter` / `Super+Shift+Enter` | 聚焦 Antigravity，未打开则启动 / 打开默认浏览器 |
 | `Super+Shift+A` | 返回 Tern 的 `Agent` 会话 |
 | `Super+Shift+S` | 音乐：rmpc |
 | `Super+Shift+Y` | 文件：yazi |
