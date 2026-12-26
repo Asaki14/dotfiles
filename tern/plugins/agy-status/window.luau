@@ -1,40 +1,49 @@
 --!strict
 
 local script = tern.plugin.dir .. "/scripts/agy_status.py"
-local css = tern.fs.read(tern.plugin.dir .. "/agy-status.css")
-tern.css("agy-status", css)
+local base_css = tern.fs.read(tern.plugin.dir .. "/agy-status.css")
+tern.css("agy-status", base_css)
+
+-- Matches OMP composer's neutral gauge icon tinted to the omacosy muted color (#abb5e0 fallback).
+local function gauge_data_url(hex: string): string
+	local encoded = string.gsub(hex, "#", "%%23")
+	return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1.75 1 20.5 20.5' fill='none' stroke='"
+		.. encoded
+		.. "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.2 18a9 9 0 1 1 15.6 0M12 13l4-4'/%3E%3C/svg%3E"
+end
+
+local function read_muted_color(): string
+	local home = tern.getenv("HOME")
+	if home == nil then
+		return "#8e96b7"
+	end
+	local theme_path = home .. "/.omp/agent/themes/omacosy.tern.css"
+	if not tern.fs.exists(theme_path) then
+		return "#8e96b7"
+	end
+	local ok, content = pcall(tern.fs.read, theme_path)
+	if not ok or type(content) ~= "string" then
+		return "#8e96b7"
+	end
+	local color = string.match(content, "%-%-sf%-p%-text:%s*(#[0-9a-fA-F]+)")
+	if color == nil then
+		color = string.match(content, "%-%-sf%-p%-muted:%s*(#[0-9a-fA-F]+)")
+	end
+	return color or "#8e96b7"
+end
 
 type Transcript = {
 	available: boolean?,
-	conv_id: string?,
-	model: string?,
-	turns: number?,
 	hit_pct: number?,
 	last_ctx_fmt: string?,
-	total_in_fmt: string?,
-	total_cache_fmt: string?,
 	total_out_fmt: string?,
-	total_fmt: string?,
-}
-
-type UsageItem = {
-	group: string?,
-	label: string?,
-	pct: number?,
-	reset_at: string?,
-	reset_in: string?,
 }
 
 type Usage = {
 	available: boolean?,
-	group: string?,
-	label: string?,
 	pct: number?,
-	reset_at: string?,
 	reset_in: string?,
 	stale: boolean?,
-	error: string?,
-	items: { UsageItem }?,
 }
 
 type StatusPayload = {
@@ -43,9 +52,94 @@ type StatusPayload = {
 	usage: Usage?,
 }
 
-local state: StatusPayload? = nil
 local fetching_local = false
 local fetching_usage = false
+local last_dynamic_css = ""
+
+local function css_escape(text: string): string
+	local escaped = string.gsub(text, "\\", "\\\\")
+	escaped = string.gsub(escaped, '"', '\\"')
+	return escaped
+end
+
+local function pct_label(value: number?): string
+	if value == nil then
+		return ""
+	end
+	return string.format("%.0f%%", value)
+end
+
+local function quota_color_expr(pct: number?): string
+	if pct == nil then
+		return "var(--t3)"
+	end
+	if pct <= 10 then
+		return "var(--bad, #f7768e)"
+	end
+	if pct <= 25 then
+		return "var(--warn, #e0af68)"
+	end
+	return "var(--t3)"
+end
+
+local function render_inline_css(payload: StatusPayload)
+	if not payload.active then
+		if last_dynamic_css ~= "" then
+			tern.css("agy-status-inline", "")
+			last_dynamic_css = ""
+		end
+		return
+	end
+
+	local tr = payload.transcript
+	local u = payload.usage
+	local parts: { string } = {}
+	local bar = '.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))'
+
+	if tr ~= nil and tr.available and tr.hit_pct ~= nil then
+		local icon = gauge_data_url(read_muted_color())
+		local hit = pct_label(tr.hit_pct)
+		table.insert(
+			parts,
+			bar
+				.. '::before { order: 30; content: "'
+				.. css_escape(hit)
+				.. '"; padding-left: 16px; margin-left: 6px; color: var(--t3); background-image: url("'
+				.. icon
+				.. '"); background-size: 12px 12px; background-position: left center; background-repeat: no-repeat; }'
+		)
+	end
+
+	if u ~= nil and u.available and u.pct ~= nil then
+		local quota = pct_label(u.pct)
+		if u.reset_in ~= nil and u.reset_in ~= "" then
+			quota = quota .. " · " .. u.reset_in
+		end
+		local color = quota_color_expr(u.pct)
+		table.insert(
+			parts,
+			bar
+				.. '::after { order: 50; margin-left: auto; margin-right: 4px; content: "'
+				.. css_escape(quota)
+				.. '"; color: '
+				.. color
+				.. '; }'
+		)
+	else
+		-- Keep the trailing action pinned right even when quota has not loaded yet.
+		table.insert(
+			parts,
+			bar
+				.. ' > :is(.sf-place, .sf-tags) ~ :not(.sf-tags, .sf-caption, [data-role="omp.composer.extras"], .sf-rate, [data-role="omp.composer.usage"]) { margin-left: auto; }'
+		)
+	end
+
+	local next_css = table.concat(parts, "\n")
+	if next_css ~= last_dynamic_css then
+		tern.css("agy-status-inline", next_css)
+		last_dynamic_css = next_css
+	end
+end
 
 local function apply_payload(raw: string)
 	if raw == "" then
@@ -56,8 +150,7 @@ local function apply_payload(raw: string)
 		tern.log.warn("agy-status: invalid json", raw)
 		return
 	end
-	state = decoded :: StatusPayload
-	tern.chrome.refresh()
+	render_inline_css(decoded :: StatusPayload)
 end
 
 local function poll(refresh_usage: boolean)
@@ -91,128 +184,6 @@ local function poll(refresh_usage: boolean)
 		end
 	end)
 end
-
-local function pct_label(value: number?): string
-	if value == nil then
-		return "—"
-	end
-	if math.floor(value) == value then
-		return string.format("%d%%", value)
-	end
-	return string.format("%.0f%%", value)
-end
-
-local function quota_tone(pct: number?): string?
-	if pct == nil then
-		return nil
-	end
-	if pct <= 10 then
-		return "error"
-	end
-	if pct <= 25 then
-		return "warn"
-	end
-	return nil
-end
-
-tern.chrome.widget("cache-hit", {
-	name = "AGY Cache Hit",
-	description = "Prompt cache hit rate and token totals from the latest Antigravity transcript.",
-	icon = "gauge",
-	styles = { "text", "ring" },
-	render = function(_pane: StatusPaneInfo?): WidgetView?
-		if state == nil or not state.active then
-			return nil
-		end
-		local tr = state.transcript
-		if tr == nil or not tr.available then
-			return nil
-		end
-		local hit = tr.hit_pct or 0
-		local card = {
-			{ label = "Model", text = tr.model or "unknown" },
-			{ label = "Cache hit", text = string.format("%.1f%%", hit), meter = hit / 100 },
-			{ label = "Last ctx", text = tr.last_ctx_fmt or "0" },
-			{ label = "Input", text = tr.total_in_fmt or "0" },
-			{ label = "Cache read", text = tr.total_cache_fmt or "0" },
-			{ label = "Output", text = tr.total_out_fmt or "0" },
-			{ label = "Turns", text = tostring(tr.turns or 0) },
-		}
-		return {
-			text = pct_label(hit),
-			value = hit / 100,
-			title = string.format("Cache hit %.1f%% · %s in · %s cache · %s out", hit, tr.total_in_fmt or "0", tr.total_cache_fmt or "0", tr.total_out_fmt or "0"),
-			card = card,
-		}
-	end,
-})
-
-tern.chrome.widget("tokens", {
-	name = "AGY Context",
-	description = "Latest Antigravity context size and session total tokens.",
-	icon = "activity",
-	styles = { "text" },
-	render = function(_pane: StatusPaneInfo?): WidgetView?
-		if state == nil or not state.active then
-			return nil
-		end
-		local tr = state.transcript
-		if tr == nil or not tr.available then
-			return nil
-		end
-		return {
-			text = string.format("%s ctx · %s out", tr.last_ctx_fmt or "0", tr.total_out_fmt or "0"),
-			title = string.format("%s · Total %s tokens (%d turns)", tr.model or "Antigravity", tr.total_fmt or "0", tr.turns or 0),
-			card = {
-				{ label = "Model", text = tr.model or "unknown" },
-				{ label = "Last context", text = tr.last_ctx_fmt or "0" },
-				{ label = "Output total", text = tr.total_out_fmt or "0" },
-				{ label = "Session total", text = tr.total_fmt or "0" },
-			},
-		}
-	end,
-})
-
-tern.chrome.widget("quota", {
-	name = "AGY Quota",
-	description = "Remaining Antigravity quota from `agy usage` (cached 5 min).",
-	icon = "sparkle",
-	styles = { "bar", "ring", "text" },
-	render = function(_pane: StatusPaneInfo?): WidgetView?
-		if state == nil or not state.active then
-			return nil
-		end
-		local u = state.usage
-		if u == nil or not u.available or u.pct == nil then
-			return nil
-		end
-		local reset_text = u.reset_in or ""
-		local label = pct_label(u.pct)
-		if reset_text ~= "" then
-			label = string.format("%s · %s", label, reset_text)
-		end
-		local card = {
-			{ label = u.group or "Quota", text = u.label or "Remaining", meter = u.pct / 100 },
-			{ label = "Remaining", text = pct_label(u.pct) },
-		}
-		if reset_text ~= "" then
-			table.insert(card, { label = "Resets in", text = reset_text })
-		end
-		if u.reset_at ~= nil and u.reset_at ~= "" then
-			table.insert(card, { label = "Resets at", text = u.reset_at })
-		end
-		if u.stale then
-			table.insert(card, { label = "Status", text = u.error or "stale cache", tone = "warn" })
-		end
-		return {
-			text = label,
-			value = u.pct / 100,
-			tone = quota_tone(u.pct),
-			title = string.format("%s — %s remaining%s", u.group or "Quota", pct_label(u.pct), if reset_text ~= "" then (" · resets in " .. reset_text) else ""),
-			card = card,
-		}
-	end,
-})
 
 local function schedule_local()
 	tern.timer(5000, function(_cx: WindowCx?)

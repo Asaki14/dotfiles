@@ -1,7 +1,7 @@
 schema = 1
 id = "agy-status"
 name = "AGY Status"
-version = "0.1.0"
-description = "Show OMP-style Antigravity cache hit rate, tokens, and quota in the widget bar."
+version = "0.2.0"
+description = "Show OMP-style Antigravity cache hit rate and quota inline inside the composer bar."
 icon = "gauge"
 window = "window.luau"
