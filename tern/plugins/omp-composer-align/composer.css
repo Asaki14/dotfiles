@@ -82,6 +82,15 @@
   & > [data-role="omp.composer.usage"]:not(:empty) ~ * {
     margin-left: 0;
   }
+
+  /* Agents without the OMP usage slot (e.g. ACP chats) still keep trailing actions right of the folder chip. */
+  &:not(:has(> [data-role="omp.composer.usage"])) > :is(.sf-place, .sf-tags) ~ :not(.sf-tags, .sf-caption, [data-role="omp.composer.extras"], .sf-rate, [data-role="omp.composer.usage"]) {
+    order: 60;
+  }
+}
+
+[data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.model"] {
+  --omp-composer-model-frame-offset: 0px;
 }
 
 [data-role="omp.composer.bar"] > [data-role="omp.composer.model"] {
