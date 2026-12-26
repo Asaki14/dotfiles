@@ -205,6 +205,7 @@ tern_plugin() {
     run tern plugin link "$ROOT/tern/plugins/input-source-policy"
     run tern plugin link "$ROOT/tern/plugins/prose-font"
     run tern plugin link "$ROOT/tern/plugins/chat-transparency"
+    run tern plugin link "$ROOT/tern/plugins/agy-status"
     local plugins
     plugins="$(tern plugin dir)"
     if [ -d "$plugins/omp-composer-align" ]; then

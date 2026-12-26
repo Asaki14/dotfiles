@@ -1,0 +1,34 @@
+/* Match the OMP composer bar: minimal, neutral, tabular figures, transparent over Clear. */
+html.mat-clear.glass #widgetbar {
+  background-color: color-mix(in srgb, var(--tv-bg) 32%, transparent);
+  border-top-color: color-mix(in srgb, var(--t3) 14%, transparent);
+}
+
+#widgetbar .wg[data-plugin="agy-status"] {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--t3);
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--tv-bg) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--t3) 14%, transparent);
+}
+
+#widgetbar .wg[data-plugin="agy-status"] .ico {
+  width: 12px;
+  height: 12px;
+  color: var(--t3);
+  opacity: 0.85;
+}
+
+#widgetbar .wg[data-plugin="agy-status"][data-tone="warn"],
+#widgetbar .wg[data-plugin="agy-status"][data-tone="warn"] .ico {
+  color: var(--warn, #e0af68);
+}
+
+#widgetbar .wg[data-plugin="agy-status"][data-tone="error"],
+#widgetbar .wg[data-plugin="agy-status"][data-tone="error"] .ico {
+  color: var(--bad, #f7768e);
+}
