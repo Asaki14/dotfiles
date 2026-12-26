@@ -46,9 +46,16 @@ type Transcript = {
 	tps: number?,
 }
 
+type Advisor = {
+	enabled: boolean?,
+	status: string?,
+	label: string?,
+}
+
 type StatusPayload = {
 	active: boolean?,
 	transcript: Transcript?,
+	advisor: Advisor?,
 }
 
 local fetching = false
@@ -85,6 +92,28 @@ local function render_inline_css(payload: StatusPayload)
 				.. '"; padding-left: 16px; color: var(--t3); background-image: url("'
 				.. icon
 				.. '"); background-size: 12px 12px; background-position: left center; background-repeat: no-repeat; }'
+		)
+	end
+
+	-- Advisor status (order 20, right after cache_hit inside extras::after).
+	local adv = payload.advisor
+	if adv ~= nil and adv.enabled and adv.label ~= nil and adv.label ~= "" then
+		local adv_color = "var(--t3)"
+		if adv.status == "running" then
+			adv_color = "var(--sf-p-warning, #f9e2af)"
+		elseif adv.status == "lgtm" then
+			adv_color = "var(--sf-p-success, #a6e3a1)"
+		elseif adv.status == "findings" or adv.status == "error" then
+			adv_color = "var(--sf-p-error, #f38ba8)"
+		end
+		table.insert(
+			parts,
+			bar
+				.. ' > [data-role="omp.composer.extras"]::after { content: "'
+				.. css_escape(adv.label)
+				.. '"; margin-left: 10px; color: '
+				.. adv_color
+				.. "; }"
 		)
 	end
 

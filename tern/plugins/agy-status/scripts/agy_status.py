@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import pathlib
 import subprocess
 import sys
+import time
 from typing import Any
 
 BRAIN_DIR = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "brain"
+ADVISOR_STALE_SEC = max(60, int(os.environ.get("AGY_ADVISOR_TIMEOUT") or "45") + 30)
 
 
 def parse_iso(text: Any) -> float | None:
@@ -22,15 +25,68 @@ def parse_iso(text: Any) -> float | None:
         return None
 
 
-def read_transcript() -> dict[str, Any]:
+def pid_alive(pid: Any) -> bool:
+    if not isinstance(pid, int) or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def read_advisor(artifact_dir: pathlib.Path | None) -> dict[str, Any]:
+    if os.environ.get("AGY_ADVISOR_DISABLED") == "1":
+        return {"enabled": False}
+    if artifact_dir is None:
+        return {"enabled": True, "status": "idle", "label": "adv"}
+    state_path = artifact_dir / "scratch" / ".advisor_state.json"
+    if not state_path.is_file():
+        return {"enabled": True, "status": "idle", "label": "adv"}
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"enabled": True, "status": "idle", "label": "adv"}
+    if not isinstance(state, dict):
+        return {"enabled": True, "status": "idle", "label": "adv"}
+
+    status = str(state.get("status") or "idle")
+    if status == "running":
+        started = int(state.get("startedAt") or 0)
+        if not (pid_alive(state.get("pid")) and (time.time() - started) <= ADVISOR_STALE_SEC):
+            status = "error"
+    if state.get("pendingNote"):
+        status = "findings"
+
+    labels = {
+        "running": "adv ⋯",
+        "findings": "adv !",
+        "lgtm": "adv ✓",
+        "delivered": "adv ✓",
+        "error": "adv ✕",
+        "idle": "adv",
+    }
+    return {
+        "enabled": True,
+        "status": status,
+        "label": labels.get(status, "adv"),
+    }
+
+
+def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None]:
     if not BRAIN_DIR.is_dir():
-        return {"available": False, "error": "brain dir missing"}
+        return {"available": False, "error": "brain dir missing"}, None
 
     candidates = list(BRAIN_DIR.glob("*/.system_generated/logs/transcript.jsonl"))
     if not candidates:
-        return {"available": False, "error": "no transcript found"}
+        return {"available": False, "error": "no transcript found"}, None
 
     latest = max(candidates, key=lambda p: p.stat().st_mtime)
+    artifact_dir = latest.parents[2] if len(latest.parents) >= 3 else None
     total_in = 0
     total_cache = 0
     rows: list[dict[str, Any]] = []
@@ -51,7 +107,7 @@ def read_transcript() -> dict[str, Any]:
                 total_in += int(row.get("input_tokens") or 0)
                 total_cache += int(row.get("cache_read_tokens") or 0)
     except OSError as exc:
-        return {"available": False, "error": str(exc)}
+        return {"available": False, "error": str(exc)}, artifact_dir
 
     # Estimate end-to-end output throughput (tok/s) from model response -> immediate model step timestamps.
     tps_samples: list[tuple[int, float]] = []
@@ -82,11 +138,14 @@ def read_transcript() -> dict[str, Any]:
 
     denom = total_in + total_cache
     hit_pct = round(100.0 * total_cache / denom, 1) if denom > 0 else 0.0
-    return {
-        "available": True,
-        "hit_pct": hit_pct,
-        "tps": tps,
-    }
+    return (
+        {
+            "available": True,
+            "hit_pct": hit_pct,
+            "tps": tps,
+        },
+        artifact_dir,
+    )
 
 
 def is_agy_active() -> bool:
@@ -109,9 +168,11 @@ def is_agy_active() -> bool:
 
 
 def main() -> int:
+    transcript, artifact_dir = read_transcript()
     out = {
         "active": is_agy_active(),
-        "transcript": read_transcript(),
+        "transcript": transcript,
+        "advisor": read_advisor(artifact_dir),
     }
     sys.stdout.write(json.dumps(out, ensure_ascii=False))
     return 0
