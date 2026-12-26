@@ -2,23 +2,29 @@
 """omp_usage.py - AI usage for omacosy-bar (bar-items.conf `codexbar` directive).
 
 omp already fetches Claude and Codex rate limits for its own logins and caches
-the reports in ~/.omp/agent/agent.db. This reads the newest report for the
-requested provider and prints it in the codexbar JSON shape omacosy-bar parses:
-  usage --provider claude|codex --format json ...
-No network calls and no tokens leave omp. A report older than STALE_AFTER
-prints nothing, so the bar keeps its previous cache and dims it.
+the reports in ~/.omp/agent/agent.db; for Gemini it queries `agy usage --json`.
+This prints the requested provider in the codexbar JSON shape omacosy-bar parses:
+  usage --provider claude|codex|gemini --format json ...
+For claude/codex, no network calls and no tokens leave omp, and a report older
+than STALE_AFTER prints nothing so the bar keeps its previous cache and dims it.
+For gemini, failures print nothing to stdout for the same reason.
 """
 
 import datetime
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 
 DB = os.path.expanduser("~/.omp/agent/agent.db")
 PROVIDERS = {"claude": "anthropic", "codex": "openai-codex"}
 SLOTS = {"5h": "primary", "7d": "secondary", "weekly": "secondary"}
+AGY_WINDOW_MINUTES = {"5h": 300, "weekly": 10080, "7d": 10080}
+AGY_WINDOW_LABELS = {"5h": "5h", "weekly": "7d", "7d": "7d"}
+AGY_WINDOW_ORDER = {"5h": 0, "weekly": 1, "7d": 1}
 # provider -> (usage field, credit reset_type) read by the bar's aiResetRow
 RESET_CREDITS = {"anthropic": ("claudeResetCredits", "claude_rate_limits"),
                  "openai-codex": ("codexResetCredits", "codex_rate_limits")}
@@ -109,8 +115,135 @@ def usage(provider, report):
     return result
 
 
+def find_agy():
+    found = shutil.which("agy")
+    if found:
+        return found
+    for candidate in (
+        os.path.expanduser("~/.local/bin/agy"),
+        "/opt/homebrew/bin/agy",
+        "/usr/local/bin/agy",
+    ):
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def parse_timeout(argv, default=20):
+    if "--web-timeout" not in argv[:-1]:
+        return default
+    raw = argv[argv.index("--web-timeout") + 1]
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return max(5, min(60, value))
+
+
+def agy_window(bucket):
+    rem = bucket.get("remaining_fraction")
+    if rem is None or isinstance(rem, bool) or not isinstance(rem, (int, float)):
+        return None
+    used = max(0, min(100, round((1.0 - float(rem)) * 100)))
+    out = {"usedPercent": used}
+    win_key = (bucket.get("window") or "").strip().lower()
+    if win_key in AGY_WINDOW_MINUTES:
+        out["windowMinutes"] = AGY_WINDOW_MINUTES[win_key]
+    reset = iso_text(bucket.get("reset_time"))
+    if reset:
+        out["resetsAt"] = reset
+    return out
+
+
+def agy_usage(payload):
+    if not isinstance(payload, dict) or payload.get("status") != "SUCCESS":
+        return None
+    groups = ((payload.get("command") or {}).get("data") or {}).get("groups") or []
+    result = {}
+    extra = []
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        group_name = (group.get("name") or "").strip()
+        is_gemini = "gemini" in group_name.lower()
+        buckets = [b for b in (group.get("buckets") or []) if isinstance(b, dict)]
+        buckets.sort(
+            key=lambda b: AGY_WINDOW_ORDER.get((b.get("window") or "").strip().lower(), 99)
+        )
+        for bucket in buckets:
+            win = agy_window(bucket)
+            if win is None:
+                continue
+            win_key = (bucket.get("window") or "").strip().lower()
+            if is_gemini:
+                if win_key == "5h" and "primary" not in result:
+                    result["primary"] = win
+                elif win_key in ("weekly", "7d") and "secondary" not in result:
+                    result["secondary"] = win
+                else:
+                    extra.append({
+                        "id": bucket.get("id", ""),
+                        "title": bucket.get("name") or win_key or "Window",
+                        "window": win,
+                    })
+            else:
+                low = group_name.lower()
+                prefix = "Claude/GPT" if ("claude" in low and "gpt" in low) else (group_name or "Extra")
+                suffix = AGY_WINDOW_LABELS.get(win_key, win_key)
+                title = f"{prefix} {suffix}".strip()
+                extra.append({
+                    "id": bucket.get("id", ""),
+                    "title": title,
+                    "window": win,
+                })
+    if extra:
+        result["extraRateWindows"] = extra
+    return result or None
+
+
+def fetch_agy(timeout):
+    agy = find_agy()
+    if agy is None:
+        print("omp_usage: agy CLI not found", file=sys.stderr)
+        return None
+    try:
+        proc = subprocess.run(
+            [agy, "usage", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"omp_usage: agy usage failed: {exc}", file=sys.stderr)
+        return None
+    if proc.returncode != 0:
+        detail = (proc.stderr or "").strip()
+        msg = f"omp_usage: agy usage exited {proc.returncode}"
+        if detail:
+            msg += f": {detail}"
+        print(msg, file=sys.stderr)
+        return None
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        print(f"omp_usage: invalid agy JSON: {exc}", file=sys.stderr)
+        return None
+    data = agy_usage(payload)
+    if data is None:
+        print("omp_usage: agy returned no usable quota data", file=sys.stderr)
+        return None
+    return data
+
+
 def main(argv):
     name = argv[argv.index("--provider") + 1] if "--provider" in argv[:-1] else None
+    if name == "gemini":
+        data = fetch_agy(parse_timeout(argv))
+        if data is None:
+            return 1
+        print(json.dumps([{"provider": "gemini", "source": "agy", "usage": data}]))
+        return 0
     provider = PROVIDERS.get(name)
     if provider is None:
         print(f"omp_usage: unsupported provider {name!r}", file=sys.stderr)
