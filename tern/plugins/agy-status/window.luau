@@ -12,6 +12,14 @@ local function gauge_data_url(hex: string): string
 		.. "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.2 18a9 9 0 1 1 15.6 0M12 13l4-4'/%3E%3C/svg%3E"
 end
 
+-- Matches OMP/Tern's native `cache` -> `database` icon, tinted to the omacosy muted-light tone.
+local function cache_data_url(hex: string): string
+	local encoded = string.gsub(hex, "#", "%%23")
+	return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='"
+		.. encoded
+		.. "' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='8' cy='3.333' rx='6' ry='2'/%3E%3Cpath d='M2 3.333v9.333a6 2 0 0 0 12 0V3.333'/%3E%3Cpath d='M2 8a6 2 0 0 0 12 0'/%3E%3C/svg%3E"
+end
+
 local function read_rate_color(): string
 	local home = tern.getenv("HOME")
 	if home == nil then
@@ -65,15 +73,18 @@ local function render_inline_css(payload: StatusPayload)
 	local parts: { string } = {}
 	local bar = '.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))'
 
-	-- cache_hit (order 20): plain text, no icon, matching OMP's status bar.
+	-- cache_hit (order 20): OMP database icon + percentage.
 	if tr ~= nil and tr.available and tr.hit_pct ~= nil then
+		local icon = cache_data_url(read_rate_color())
 		local hit = string.format("%.0f%%", tr.hit_pct)
 		table.insert(
 			parts,
 			bar
 				.. ' > [data-role="omp.composer.extras"]::before { content: "'
 				.. css_escape(hit)
-				.. '"; color: var(--t3); }'
+				.. '"; padding-left: 16px; color: var(--t3); background-image: url("'
+				.. icon
+				.. '"); background-size: 12px 12px; background-position: left center; background-repeat: no-repeat; }'
 		)
 	end
 
