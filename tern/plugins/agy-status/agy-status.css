@@ -1,40 +1,53 @@
-/* Base styles for the inline composer status; dynamic content is injected by window.luau. */
+/* Align ACP composer bar fields (no OMP usage slot) to the exact same vertical center and 10px field gap. */
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) {
-  --agy-status-color: var(--t3);
-  --agy-quota-color: var(--t3);
-}
+  /* Hide the mode selector (Default/Accept Edits/Auto/Plan) in ACP chats. */
+  & > [data-role="omp.composer.model"] + .sf-row.sf-act {
+    display: none;
+  }
 
-/* Hide the mode selector (Default/Accept Edits/Auto/Plan) in ACP chats when launching with skip-permissions. */
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.model"] + .sf-row.sf-act {
-  display: none;
-}
+  /* Match model pill right border -> folder icon visual gap to 10px. */
+  & > .sf-place {
+    margin-left: -3px;
+  }
 
-/* Turn the empty OMP extras slot into the plain-text cache_hit host (no icon, matching OMP). */
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"] {
-  display: inline-flex !important;
-  flex: 0 0 auto !important;
-  width: auto !important;
-  min-width: 0 !important;
-  align-items: center;
-  order: 20;
-  margin-left: 6px;
-}
+  /* Neutralize OMP-only baseline offsets so icon, folder label, model text, cache_hit, and TPS share one center line. */
+  & > .sf-place > :is(.sf-place-leaf, svg.ico) {
+    transform: none;
+  }
 
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > :is(.sf-place, .sf-tags) ~ :not(.sf-tags, .sf-caption, [data-role="omp.composer.extras"], .sf-rate, [data-role="omp.composer.usage"]) {
-  order: 60;
-  margin-left: 4px;
+  /* Repurpose the empty OMP extras slot for plain-text cache_hit (no icon, matching OMP). */
+  & > [data-role="omp.composer.extras"] {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    align-items: center;
+    order: 20;
+    margin-left: -2.5px;
+  }
+
+  /* With git changes shown, keep a clean 10px gap after the git chip. */
+  &:has(> .sf-tags .sf-git-c:not([hidden])) > [data-role="omp.composer.extras"] {
+    margin-left: 4px;
+  }
+
+  /* Keep trailing stop/send action pinned to the right edge. */
+  & > :is(.sf-place, .sf-tags) ~ :not(.sf-tags, .sf-caption, [data-role="omp.composer.extras"], .sf-rate, [data-role="omp.composer.usage"]) {
+    order: 60;
+    margin-left: auto;
+  }
 }
 
 .sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])) > [data-role="omp.composer.extras"]::before,
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::before,
-.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::after {
+.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))::before {
   display: inline-flex;
   align-items: center;
-  height: 1em;
-  line-height: 1em;
+  align-self: center;
   font-size: 12px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  transform: translateY(0.5px);
+  transform: none;
 }
