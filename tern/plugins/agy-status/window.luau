@@ -76,7 +76,7 @@ local last_notified_handoff_id = ""
 local last_payload: StatusPayload? = nil
 local last_agy_cwd = ""
 local last_agy_title = ""
-local tab_bound_by_us = false
+local right_bound_by_us = false
 local editor_id_by_pane: { [number]: string } = {}
 local ACCEPT_ACTION = "plugin.agy-status.accept_prediction"
 
@@ -144,7 +144,7 @@ local function render_inline_css(payload: StatusPayload)
 			parts,
 			acp_dock
 				.. ' .sf-editor.empty .sf-ed-text:has(> .sf-ed-ph)::after { content: "'
-				.. css_escape(pred.text .. "   ⇥")
+				.. css_escape(pred.text .. "   →")
 				.. '"; color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; pointer-events: none; }'
 		)
 	end
@@ -246,7 +246,7 @@ local function composer_is_empty(cx: WindowCx?, pane: number?): boolean
 	return false
 end
 
-local function tab_keybind_value(cx: WindowCx?): any
+local function keybind_value(cx: WindowCx?, lower_key: string, cap_key: string): any
 	if cx == nil then
 		return nil
 	end
@@ -256,57 +256,70 @@ local function tab_keybind_value(cx: WindowCx?): any
 	if not ok or type(binds) ~= "table" then
 		return nil
 	end
-	return binds["tab"] or binds["Tab"]
+	return binds[lower_key] or binds[cap_key]
 end
 
-local function is_our_tab_bind(val: any): boolean
+local function is_our_bind(val: any): boolean
 	return val == ACCEPT_ACTION
 end
 
-local function release_tab_bind(cx: WindowCx?)
+local function cleanup_legacy_tab_bind(cx: WindowCx?)
 	if cx == nil then
 		return
 	end
-	local current = tab_keybind_value(cx)
-	if tab_bound_by_us or is_our_tab_bind(current) then
-		if current == nil or is_our_tab_bind(current) then
-			pcall(function()
-				cx.settings:reset("tab")
-			end)
-		end
-		tab_bound_by_us = false
+	if is_our_bind(keybind_value(cx, "tab", "Tab")) then
+		pcall(function()
+			cx.settings:reset("tab")
+		end)
 	end
 end
 
-local function sync_tab_bind(cx: WindowCx?)
+local function release_right_bind(cx: WindowCx?)
 	if cx == nil then
 		return
 	end
+	cleanup_legacy_tab_bind(cx)
+	local current = keybind_value(cx, "right", "Right")
+	if right_bound_by_us or is_our_bind(current) then
+		if current == nil or is_our_bind(current) then
+			pcall(function()
+				cx.settings:reset("right")
+			end)
+		end
+		right_bound_by_us = false
+	end
+end
+
+local function sync_right_bind(cx: WindowCx?)
+	if cx == nil then
+		return
+	end
+	cleanup_legacy_tab_bind(cx)
 	local pane = focused_agy_pane(cx)
-	local want_tab = current_prediction ~= nil
+	local want_right = current_prediction ~= nil
 		and current_prediction.text ~= nil
 		and current_prediction.text ~= ""
 		and pane ~= nil
 		and composer_is_empty(cx, pane)
 
-	if want_tab then
-		if not tab_bound_by_us then
-			local current = tab_keybind_value(cx)
-			if current == nil or is_our_tab_bind(current) then
+	if want_right then
+		if not right_bound_by_us then
+			local current = keybind_value(cx, "right", "Right")
+			if current == nil or is_our_bind(current) then
 				local ok = pcall(function()
-					cx.settings:bind("tab", ACCEPT_ACTION)
+					cx.settings:bind("right", ACCEPT_ACTION)
 				end)
 				if ok then
-					tab_bound_by_us = true
+					right_bound_by_us = true
 				end
 			end
 		end
 	else
-		release_tab_bind(cx)
+		release_right_bind(cx)
 	end
 end
 
-local function forward_native_tab(cx: WindowCx)
+local function forward_native_right(cx: WindowCx)
 	local pane = cx.session:focused()
 	if pane == nil then
 		return
@@ -315,13 +328,9 @@ local function forward_native_tab(cx: WindowCx)
 	if info == nil then
 		return
 	end
-	if info.kind == "file" then
+	if info.kind == "terminal" then
 		pcall(function()
-			cx:action("editor.indent")
-		end)
-	elseif info.kind == "terminal" or info.kind == "agent" then
-		pcall(function()
-			cx:run(pane, "\t")
+			cx:run(pane, "\x1b[C")
 		end)
 	end
 end
@@ -336,7 +345,7 @@ local function clear_prediction_state(cx: WindowCx?)
 		last_payload.prediction = nil
 		render_inline_css(last_payload)
 	end
-	release_tab_bind(cx)
+	release_right_bind(cx)
 end
 
 tern.command({
@@ -354,16 +363,16 @@ tern.command({
 			and composer_is_empty(cx, pane)
 	end,
 	run = function(cx: WindowCx)
-		release_tab_bind(cx)
+		release_right_bind(cx)
 		local pane = focused_agy_pane(cx)
 		local pred = current_prediction
 		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
-			forward_native_tab(cx)
+			forward_native_right(cx)
 			return
 		end
 		if not composer_is_empty(cx, pane) then
 			clear_prediction_state(cx)
-			forward_native_tab(cx)
+			forward_native_right(cx)
 			return
 		end
 		local text = pred.text
@@ -386,7 +395,7 @@ local function apply_payload(raw: string, cx: WindowCx?)
 	current_prediction = payload.prediction
 	current_handoff = payload.handoff
 	render_inline_css(payload)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 
 	local hf = payload.handoff
 	if hf ~= nil and hf.conversation_id ~= nil and hf.conversation_id ~= "" then
@@ -421,7 +430,7 @@ end
 
 local function poll(cx: WindowCx?)
 	capture_focused_agy(cx)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 	if fetching then
 		repoll_needed = true
 		return
@@ -533,16 +542,16 @@ tern.timer(0, function(cx: WindowCx?)
 end)
 
 tern.on("window_start", function(cx: WindowCx)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 	poll(cx)
 end)
 
 tern.on("unload", function(cx: WindowCx)
-	release_tab_bind(cx)
+	release_right_bind(cx)
 end)
 
 tern.on("focus", function(_ev: any, cx: WindowCx)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 	poll(cx)
 end)
 
@@ -551,12 +560,12 @@ tern.on("title", function(_ev: any, cx: WindowCx)
 end)
 
 tern.on("agent_state", function(_ev: any, cx: WindowCx)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 	poll(cx)
 end)
 
 tern.on("agent_finished", function(_ev: any, cx: WindowCx)
-	sync_tab_bind(cx)
+	sync_right_bind(cx)
 	poll(cx)
 	burst_poll()
 end)
