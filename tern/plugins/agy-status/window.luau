@@ -129,18 +129,20 @@ local function render_inline_css(payload: StatusPayload)
 	end
 
 	-- Next-prompt ghost suggestion inside the empty ACP composer input box.
+	-- Render via .sf-ed-text::after so it inherits the exact font family, size,
+	-- weight, and line-height of text typed in the composer.
 	local pred = payload.prediction
 	if pred ~= nil and pred.text ~= nil and pred.text ~= "" then
 		table.insert(
 			parts,
-			acp_dock .. " .sf-editor.empty .sf-ed-ph { font-size: 0 !important; line-height: 0 !important; }"
+			acp_dock .. " .sf-editor.empty .sf-ed-ph { display: none !important; }"
 		)
 		table.insert(
 			parts,
 			acp_dock
-				.. ' .sf-editor.empty .sf-ed-ph::after { content: "'
+				.. ' .sf-editor.empty .sf-ed-text:has(> .sf-ed-ph)::after { content: "'
 				.. css_escape(pred.text .. "   ⌥L")
-				.. '"; font-size: 18.3077px; line-height: var(--sf-lh, 1.45); color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; }'
+				.. '"; color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; pointer-events: none; }'
 		)
 	end
 
@@ -149,6 +151,69 @@ local function render_inline_css(payload: StatusPayload)
 		tern.css("agy-status-inline", next_css)
 		last_dynamic_css = next_css
 	end
+end
+
+local function focused_agy_pane(cx: WindowCx?): number?
+	if cx == nil then
+		return nil
+	end
+	local pane = cx.session:focused()
+	if pane == nil then
+		return nil
+	end
+	local info = cx.session:pane(pane)
+	if info == nil then
+		return nil
+	end
+	if info.kind == "agent" and info.program == "agy" then
+		return pane
+	end
+	return nil
+end
+
+local function find_editor_node(node: any): any
+	if type(node) ~= "table" then
+		return nil
+	end
+	if node.k == "editor" then
+		return node
+	end
+	local children = node.c
+	if type(children) == "table" then
+		for _, child in children do
+			local found = find_editor_node(child)
+			if found ~= nil then
+				return found
+			end
+		end
+	end
+	return nil
+end
+
+local function composer_is_empty(cx: WindowCx?, pane: number?): boolean
+	if cx == nil or pane == nil then
+		return false
+	end
+	local ok, surf = pcall(function()
+		return cx.session:surface(pane, { nodes = 200, depth = 16 })
+	end)
+	if not ok or type(surf) ~= "table" then
+		return true
+	end
+	local dock = surf.dock
+	if type(dock) ~= "table" then
+		return true
+	end
+	local editor = find_editor_node(dock)
+	if editor == nil then
+		return true
+	end
+	local props = editor.p
+	if type(props) ~= "table" then
+		return true
+	end
+	local text = props.text
+	return text == nil or text == ""
 end
 
 local function clear_prediction_state()
@@ -162,6 +227,35 @@ local function clear_prediction_state()
 		render_inline_css(last_payload)
 	end
 end
+
+tern.command({
+	id = "accept_prediction",
+	title = "Accept Predicted Next Prompt",
+	description = "Insert the predicted next prompt into the focused agy composer without sending",
+	icon = "sparkle",
+	keys = { "alt+l" },
+	available = function(cx: WindowCx): boolean
+		local pane = focused_agy_pane(cx)
+		return current_prediction ~= nil
+			and current_prediction.text ~= nil
+			and current_prediction.text ~= ""
+			and pane ~= nil
+			and composer_is_empty(cx, pane)
+	end,
+	run = function(cx: WindowCx)
+		local pane = focused_agy_pane(cx)
+		local pred = current_prediction
+		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
+			return
+		end
+		if not composer_is_empty(cx, pane) then
+			return
+		end
+		local text = pred.text
+		clear_prediction_state()
+		cx:run(pane, text)
+	end,
+})
 
 local function apply_payload(raw: string, cx: WindowCx?)
 	if raw == "" then
@@ -248,51 +342,11 @@ local function burst_poll()
 	end
 end
 
-local function focused_agy_pane(cx: WindowCx): number?
-	local pane = cx.session:focused()
-	if pane == nil then
-		return nil
-	end
-	local info = cx.session:pane(pane)
-	if info == nil then
-		return nil
-	end
-	if info.kind == "agent" and info.program == "agy" then
-		return pane
-	end
-	return nil
-end
-
-tern.command({
-	id = "accept_prediction",
-	title = "Accept Predicted Next Prompt",
-	description = "Insert the predicted next prompt into the focused agy composer",
-	icon = "sparkle",
-	keys = { "alt+l" },
-	available = function(cx: WindowCx): boolean
-		return current_prediction ~= nil
-			and current_prediction.text ~= nil
-			and current_prediction.text ~= ""
-			and focused_agy_pane(cx) ~= nil
-	end,
-	run = function(cx: WindowCx)
-		local pane = focused_agy_pane(cx)
-		local pred = current_prediction
-		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
-			return
-		end
-		local text = pred.text
-		clear_prediction_state()
-		cx:run(pane, text)
-	end,
-})
-
 tern.command({
 	id = "send_prediction",
 	title = "Send Predicted Next Prompt",
 	description = "Submit the predicted next prompt directly to the focused agy chat",
 	icon = "sparkle",
-	keys = { "alt+shift+enter" },
 	available = function(cx: WindowCx): boolean
 		return current_prediction ~= nil
 			and current_prediction.text ~= nil
