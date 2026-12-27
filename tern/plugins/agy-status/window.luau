@@ -76,6 +76,9 @@ local last_notified_handoff_id = ""
 local last_payload: StatusPayload? = nil
 local last_agy_cwd = ""
 local last_agy_title = ""
+local tab_bound_by_us = false
+local editor_id_by_pane: { [number]: string } = {}
+local ACCEPT_ACTION = "plugin.agy-status.accept_prediction"
 
 local function css_escape(text: string): string
 	local escaped = string.gsub(text, "\\", "\\\\")
@@ -141,7 +144,7 @@ local function render_inline_css(payload: StatusPayload)
 			parts,
 			acp_dock
 				.. ' .sf-editor.empty .sf-ed-text:has(> .sf-ed-ph)::after { content: "'
-				.. css_escape(pred.text .. "   ⌥L")
+				.. css_escape(pred.text .. "   ⇥")
 				.. '"; color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; pointer-events: none; }'
 		)
 	end
@@ -194,29 +197,136 @@ local function composer_is_empty(cx: WindowCx?, pane: number?): boolean
 	if cx == nil or pane == nil then
 		return false
 	end
+
+	local function check_editor(editor: any): boolean?
+		if type(editor) ~= "table" or editor.k ~= "editor" then
+			return nil
+		end
+		if type(editor.id) == "string" and editor.id ~= "" then
+			editor_id_by_pane[pane] = editor.id
+		end
+		local props = editor.p
+		if type(props) ~= "table" then
+			return true
+		end
+		local text = props.text
+		return text == nil or text == ""
+	end
+
+	local cached_id = editor_id_by_pane[pane]
+	if cached_id ~= nil then
+		local ok, surf = pcall(function()
+			return cx.session:surface(pane, { root = cached_id, nodes = 8, depth = 4 })
+		end)
+		if ok and type(surf) == "table" then
+			local editor = find_editor_node(surf.dock) or find_editor_node(surf.main)
+			local empty = check_editor(editor)
+			if empty ~= nil then
+				return empty
+			end
+		end
+		editor_id_by_pane[pane] = nil
+	end
+
 	local ok, surf = pcall(function()
-		return cx.session:surface(pane, { nodes = 200, depth = 16 })
+		return cx.session:surface(pane, { nodes = 5000, depth = 32 })
 	end)
 	if not ok or type(surf) ~= "table" then
-		return true
+		return false
 	end
 	local dock = surf.dock
 	if type(dock) ~= "table" then
-		return true
+		return false
 	end
 	local editor = find_editor_node(dock)
-	if editor == nil then
-		return true
+	local empty = check_editor(editor)
+	if empty ~= nil then
+		return empty
 	end
-	local props = editor.p
-	if type(props) ~= "table" then
-		return true
-	end
-	local text = props.text
-	return text == nil or text == ""
+	return false
 end
 
-local function clear_prediction_state()
+local function tab_keybind_value(cx: WindowCx?): any
+	if cx == nil then
+		return nil
+	end
+	local ok, binds = pcall(function()
+		return cx.settings:keybinds()
+	end)
+	if not ok or type(binds) ~= "table" then
+		return nil
+	end
+	return binds["tab"] or binds["Tab"]
+end
+
+local function is_our_tab_bind(val: any): boolean
+	return val == ACCEPT_ACTION
+end
+
+local function release_tab_bind(cx: WindowCx?)
+	if cx == nil then
+		return
+	end
+	local current = tab_keybind_value(cx)
+	if tab_bound_by_us or is_our_tab_bind(current) then
+		if current == nil or is_our_tab_bind(current) then
+			pcall(function()
+				cx.settings:reset("tab")
+			end)
+		end
+		tab_bound_by_us = false
+	end
+end
+
+local function sync_tab_bind(cx: WindowCx?)
+	if cx == nil then
+		return
+	end
+	local pane = focused_agy_pane(cx)
+	local want_tab = current_prediction ~= nil
+		and current_prediction.text ~= nil
+		and current_prediction.text ~= ""
+		and pane ~= nil
+		and composer_is_empty(cx, pane)
+
+	if want_tab then
+		if not tab_bound_by_us then
+			local current = tab_keybind_value(cx)
+			if current == nil or is_our_tab_bind(current) then
+				local ok = pcall(function()
+					cx.settings:bind("tab", ACCEPT_ACTION)
+				end)
+				if ok then
+					tab_bound_by_us = true
+				end
+			end
+		end
+	else
+		release_tab_bind(cx)
+	end
+end
+
+local function forward_native_tab(cx: WindowCx)
+	local pane = cx.session:focused()
+	if pane == nil then
+		return
+	end
+	local info = cx.session:pane(pane)
+	if info == nil then
+		return
+	end
+	if info.kind == "file" then
+		pcall(function()
+			cx:action("editor.indent")
+		end)
+	elseif info.kind == "terminal" or info.kind == "agent" then
+		pcall(function()
+			cx:run(pane, "\t")
+		end)
+	end
+end
+
+local function clear_prediction_state(cx: WindowCx?)
 	local pred = current_prediction
 	current_prediction = nil
 	if pred ~= nil and pred.path ~= nil and pred.path ~= "" then
@@ -226,6 +336,7 @@ local function clear_prediction_state()
 		last_payload.prediction = nil
 		render_inline_css(last_payload)
 	end
+	release_tab_bind(cx)
 end
 
 tern.command({
@@ -243,16 +354,20 @@ tern.command({
 			and composer_is_empty(cx, pane)
 	end,
 	run = function(cx: WindowCx)
+		release_tab_bind(cx)
 		local pane = focused_agy_pane(cx)
 		local pred = current_prediction
 		if pane == nil or pred == nil or pred.text == nil or pred.text == "" then
+			forward_native_tab(cx)
 			return
 		end
 		if not composer_is_empty(cx, pane) then
+			clear_prediction_state(cx)
+			forward_native_tab(cx)
 			return
 		end
 		local text = pred.text
-		clear_prediction_state()
+		clear_prediction_state(cx)
 		cx:run(pane, text)
 	end,
 })
@@ -271,6 +386,7 @@ local function apply_payload(raw: string, cx: WindowCx?)
 	current_prediction = payload.prediction
 	current_handoff = payload.handoff
 	render_inline_css(payload)
+	sync_tab_bind(cx)
 
 	local hf = payload.handoff
 	if hf ~= nil and hf.conversation_id ~= nil and hf.conversation_id ~= "" then
@@ -305,6 +421,7 @@ end
 
 local function poll(cx: WindowCx?)
 	capture_focused_agy(cx)
+	sync_tab_bind(cx)
 	if fetching then
 		repoll_needed = true
 		return
@@ -360,7 +477,7 @@ tern.command({
 			return
 		end
 		local text = pred.text
-		clear_prediction_state()
+		clear_prediction_state(cx)
 		local ok, res = pcall(function()
 			return cx.agents:try_ask(pane, text)
 		end)
@@ -415,7 +532,17 @@ tern.timer(0, function(cx: WindowCx?)
 	schedule()
 end)
 
+tern.on("window_start", function(cx: WindowCx)
+	sync_tab_bind(cx)
+	poll(cx)
+end)
+
+tern.on("unload", function(cx: WindowCx)
+	release_tab_bind(cx)
+end)
+
 tern.on("focus", function(_ev: any, cx: WindowCx)
+	sync_tab_bind(cx)
 	poll(cx)
 end)
 
@@ -424,10 +551,12 @@ tern.on("title", function(_ev: any, cx: WindowCx)
 end)
 
 tern.on("agent_state", function(_ev: any, cx: WindowCx)
+	sync_tab_bind(cx)
 	poll(cx)
 end)
 
 tern.on("agent_finished", function(_ev: any, cx: WindowCx)
+	sync_tab_bind(cx)
 	poll(cx)
 	burst_poll()
 end)
