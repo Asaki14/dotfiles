@@ -76,7 +76,7 @@ for n in range(1, 10):
 rules = slot_rules + [
     # omacosy-spawn preselects the omarchy insertion side and serializes
     # bursts — a bare `open -na` gives OmniWM's above-not-below spiral
-    rule("antigravity", "return_or_enter", SUPER, cmd=f"{home}/.local/bin/omacosy-focus-or-spawn 'Antigravity'"),
+    rule("terminal", "return_or_enter", SUPER, cmd=f"{home}/.local/bin/omacosy-focus-or-spawn '{apps['TERMINAL']}'"),
     rule("browser", "return_or_enter", SHIFT, cmd=f"{home}/.local/bin/omacosy-browser"),
     # trial: OmniWM's command palette on the launcher chord (Raycast
     # parked — swap the two lines to go back)
