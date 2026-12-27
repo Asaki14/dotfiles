@@ -80,9 +80,15 @@
   transform: translateY(1.8px);
 }
 
-/* Prevent voice-input synthetic Cmd+V (stale Cmd state) from popping out the auto-hidden sidebar via Cmd-hold tab-number peek. */
-html.tabs-v.tabs-auto.tn-vt-out #sidebar.tn-nums:not(:hover):not(:focus-within) {
+/* Prevent voice-input synthetic Cmd+V (stale Cmd state) from popping out the auto-hidden sidebar and its top bar via Cmd-hold tab-number peek (.tn-nums). */
+html.tabs-v.tabs-auto.tn-vt-out:has(#sidebar.tn-nums:not(:hover):not(:focus-within)):not(:has(#tabbar:hover)):not(:has(#tabbar:focus-within)) #sidebar {
   transform: translateX(calc(-100% - 12px)) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html.tabs-v.tabs-auto.tn-vt-out:has(#sidebar.tn-nums:not(:hover):not(:focus-within)):not(:has(#tabbar:hover)):not(:has(#tabbar:focus-within)) #tabbar {
+  transform: translateX(calc(0px - var(--vt-w, 236px))) !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
