@@ -3,15 +3,19 @@
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import pathlib
+import sqlite3
 import subprocess
 import sys
 import time
+import urllib.parse
 from typing import Any
 
 BRAIN_DIR = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "brain"
+CONVERSATION_DB = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "conversation_summaries.db"
 HANDOFF_READY_PATH = pathlib.Path.home() / ".omp" / "agent" / "cache" / "agy-handoff-ready.json"
 PREDICTION_MAX_AGE_SEC = 1800
 HANDOFF_MAX_AGE_SEC = 1800
@@ -26,15 +30,98 @@ def parse_iso(text: Any) -> float | None:
         return None
 
 
-def read_transcript() -> tuple[dict[str, Any], pathlib.Path | None, int]:
-    if not BRAIN_DIR.is_dir():
-        return {"available": False, "error": "brain dir missing"}, None, -1
+def _norm_path(raw: str | None) -> str:
+    if not raw:
+        return ""
+    text = raw.strip()
+    if text.startswith("file://"):
+        text = urllib.parse.unquote(urllib.parse.urlparse(text).path)
+    try:
+        return str(pathlib.Path(text).expanduser().resolve()).rstrip("/")
+    except OSError:
+        return text.rstrip("/")
+
+
+def _workspace_matches(workspace_uris: Any, target_cwd: str) -> bool:
+    if not target_cwd or not workspace_uris:
+        return False
+    try:
+        uris = json.loads(workspace_uris) if isinstance(workspace_uris, str) else workspace_uris
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(uris, list):
+        return False
+    return any(_norm_path(str(u)) == target_cwd for u in uris)
+
+
+def _transcript_for(conv_id: str) -> pathlib.Path | None:
+    if not conv_id:
+        return None
+    p = BRAIN_DIR / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+    return p if p.is_file() else None
+
+
+def resolve_transcript(cwd: str | None, title: str | None) -> pathlib.Path | None:
+    norm_cwd = _norm_path(cwd)
+    clean_title = (title or "").strip()
+    if clean_title.lower() in {"agy", "antigravity"} or clean_title.startswith(("/", "~")):
+        clean_title = ""
+
+    if (norm_cwd or clean_title) and CONVERSATION_DB.is_file():
+        try:
+            con = sqlite3.connect(f"file:{CONVERSATION_DB}?mode=ro", uri=True, timeout=1.0)
+            try:
+                rows = con.execute(
+                    """
+                    SELECT conversation_id, title, workspace_uris
+                    FROM conversation_summaries
+                    WHERE non_top_level = 0
+                    ORDER BY last_modified_time DESC
+                    LIMIT 50
+                    """
+                ).fetchall()
+            finally:
+                con.close()
+        except sqlite3.Error:
+            rows = []
+
+        # Priority 1: exact title + cwd match.
+        if clean_title and norm_cwd:
+            for cid, r_title, ws_uris in rows:
+                if (r_title or "").strip() == clean_title and _workspace_matches(ws_uris, norm_cwd):
+                    found = _transcript_for(str(cid))
+                    if found:
+                        return found
+
+        # Priority 2: exact title match.
+        if clean_title:
+            for cid, r_title, _ in rows:
+                if (r_title or "").strip() == clean_title:
+                    found = _transcript_for(str(cid))
+                    if found:
+                        return found
+
+        # Priority 3: most recently modified conversation in the same workspace.
+        if norm_cwd:
+            for cid, _, ws_uris in rows:
+                if _workspace_matches(ws_uris, norm_cwd):
+                    found = _transcript_for(str(cid))
+                    if found:
+                        return found
 
     candidates = list(BRAIN_DIR.glob("*/.system_generated/logs/transcript.jsonl"))
     if not candidates:
-        return {"available": False, "error": "no transcript found"}, None, -1
+        return None
+    return max(candidates, key=lambda p: p.stat().st_mtime)
 
-    latest = max(candidates, key=lambda p: p.stat().st_mtime)
+
+def read_transcript(cwd: str | None = None, title: str | None = None) -> tuple[dict[str, Any], pathlib.Path | None, int]:
+    if not BRAIN_DIR.is_dir():
+        return {"available": False, "error": "brain dir missing"}, None, -1
+
+    latest = resolve_transcript(cwd, title)
+    if latest is None:
+        return {"available": False, "error": "no transcript found"}, None, -1
     artifact_dir = latest.parents[2] if len(latest.parents) >= 3 else None
     total_in = 0
     total_cache = 0
@@ -175,7 +262,15 @@ def is_agy_active() -> bool:
 
 
 def main() -> int:
-    transcript, artifact_dir, latest_user_step = read_transcript()
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--cwd", default="")
+    parser.add_argument("--title", default="")
+    args, _ = parser.parse_known_args()
+
+    transcript, artifact_dir, latest_user_step = read_transcript(
+        cwd=args.cwd or None,
+        title=args.title or None,
+    )
     out = {
         "active": is_agy_active(),
         "transcript": transcript,

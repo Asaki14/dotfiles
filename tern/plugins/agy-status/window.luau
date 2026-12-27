@@ -68,11 +68,14 @@ type StatusPayload = {
 }
 
 local fetching = false
+local repoll_needed = false
 local last_dynamic_css = ""
 local current_prediction: Prediction? = nil
 local current_handoff: Handoff? = nil
 local last_notified_handoff_id = ""
 local last_payload: StatusPayload? = nil
+local last_agy_cwd = ""
+local last_agy_title = ""
 
 local function css_escape(text: string): string
 	local escaped = string.gsub(text, "\\", "\\\\")
@@ -93,7 +96,7 @@ local function render_inline_css(payload: StatusPayload)
 	local tr = payload.transcript
 	local parts: { string } = {}
 	local bar = '.sf-dock:not(.sf-folded) [data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"]))'
-	local acp_dock = '.sf-dock:not(.sf-folded):has([data-role="omp.composer.bar"]:not(:has(> [data-role="omp.composer.usage"])))'
+	local acp_dock = '.sf-dock:not(.sf-folded):has([data-role="omp.composer.bar"]):not(:has([data-role="omp.composer.usage"]))'
 
 	-- cache_hit (order 20): OMP database icon + percentage.
 	if tr ~= nil and tr.available and tr.hit_pct ~= nil then
@@ -136,7 +139,7 @@ local function render_inline_css(payload: StatusPayload)
 			parts,
 			acp_dock
 				.. ' .sf-editor.empty .sf-ed-ph::after { content: "'
-				.. css_escape(pred.text .. "   ⌥⇥")
+				.. css_escape(pred.text .. "   ⌥L")
 				.. '"; font-size: 18.3077px; line-height: var(--sf-lh, 1.45); color: var(--t4, rgba(178, 183, 204, 0.55)); white-space: pre-wrap; }'
 		)
 	end
@@ -182,31 +185,65 @@ local function apply_payload(raw: string, cx: WindowCx?)
 		if hf.conversation_id ~= last_notified_handoff_id and (now_sec - created) <= 90 then
 			last_notified_handoff_id = hf.conversation_id
 			if cx ~= nil then
-				cx:toast("info", "⚡ Handoff 已就绪", "按 ⌥⇧H 在新标签页打开：" .. (hf.title or "Handoff"))
+				cx:toast("info", "⚡ Handoff 已就绪", "按 ⌃⇧H 在新标签页打开：" .. (hf.title or "Handoff"))
 			end
 		end
 	end
 end
 
-local function poll()
+local function capture_focused_agy(cx: WindowCx?)
+	if cx == nil then
+		return
+	end
+	local pane = cx.session:focused()
+	if pane == nil then
+		return
+	end
+	local info = cx.session:pane(pane)
+	if info == nil then
+		return
+	end
+	if info.kind == "agent" and info.program == "agy" then
+		last_agy_cwd = info.cwd or ""
+		last_agy_title = info.title or ""
+	end
+end
+
+local function poll(cx: WindowCx?)
+	capture_focused_agy(cx)
 	if fetching then
+		repoll_needed = true
 		return
 	end
 	fetching = true
-	tern.process.run({ "python3", "-B", script }, { timeout_ms = 5000 }, function(res: ProcessResult, cx: WindowCx?)
+	repoll_needed = false
+	local cmd = { "python3", "-B", script }
+	if last_agy_cwd ~= "" then
+		table.insert(cmd, "--cwd")
+		table.insert(cmd, last_agy_cwd)
+	end
+	if last_agy_title ~= "" then
+		table.insert(cmd, "--title")
+		table.insert(cmd, last_agy_title)
+	end
+	tern.process.run(cmd, { timeout_ms = 5000 }, function(res: ProcessResult, cb_cx: WindowCx?)
 		fetching = false
 		if res.status == 0 then
-			apply_payload(res.stdout, cx)
+			apply_payload(res.stdout, cb_cx)
 		else
 			tern.log.warn("agy-status: script failed", res.stderr)
+		end
+		if repoll_needed then
+			repoll_needed = false
+			poll(cb_cx)
 		end
 	end)
 end
 
 local function burst_poll()
 	for _, delay_ms in { 1500, 3500, 6000, 9000, 13000, 18000 } do
-		tern.timer(delay_ms, function(_cx: WindowCx?)
-			poll()
+		tern.timer(delay_ms, function(cx: WindowCx?)
+			poll(cx)
 		end)
 	end
 end
@@ -231,7 +268,7 @@ tern.command({
 	title = "Accept Predicted Next Prompt",
 	description = "Insert the predicted next prompt into the focused agy composer",
 	icon = "sparkle",
-	keys = { "alt+tab" },
+	keys = { "alt+l" },
 	available = function(cx: WindowCx): boolean
 		return current_prediction ~= nil
 			and current_prediction.text ~= nil
@@ -255,7 +292,7 @@ tern.command({
 	title = "Send Predicted Next Prompt",
 	description = "Submit the predicted next prompt directly to the focused agy chat",
 	icon = "sparkle",
-	keys = { "cmd+alt+enter" },
+	keys = { "alt+shift+enter" },
 	available = function(cx: WindowCx): boolean
 		return current_prediction ~= nil
 			and current_prediction.text ~= nil
@@ -284,7 +321,7 @@ tern.command({
 	title = "Open Latest Handoff Session",
 	description = "Open the latest agy handoff conversation in a new Tern ACP tab",
 	icon = "branch",
-	keys = { "alt+shift+h" },
+	keys = { "ctrl+shift+h" },
 	available = function(_cx: WindowCx): boolean
 		return current_handoff ~= nil and current_handoff.conversation_id ~= nil and current_handoff.conversation_id ~= ""
 	end,
@@ -313,26 +350,30 @@ tern.command({
 })
 
 local function schedule()
-	tern.timer(5000, function(_cx: WindowCx?)
-		poll()
+	tern.timer(5000, function(cx: WindowCx?)
+		poll(cx)
 		schedule()
 	end)
 end
 
-tern.timer(0, function(_cx: WindowCx?)
-	poll()
+tern.timer(0, function(cx: WindowCx?)
+	poll(cx)
 	schedule()
 end)
 
-tern.on("focus", function(_ev: any, _cx: WindowCx)
-	poll()
+tern.on("focus", function(_ev: any, cx: WindowCx)
+	poll(cx)
 end)
 
-tern.on("agent_state", function(_ev: any, _cx: WindowCx)
-	poll()
+tern.on("title", function(_ev: any, cx: WindowCx)
+	poll(cx)
 end)
 
-tern.on("agent_finished", function(_ev: any, _cx: WindowCx)
-	poll()
+tern.on("agent_state", function(_ev: any, cx: WindowCx)
+	poll(cx)
+end)
+
+tern.on("agent_finished", function(_ev: any, cx: WindowCx)
+	poll(cx)
 	burst_poll()
 end)
